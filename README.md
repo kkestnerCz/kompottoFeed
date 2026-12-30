@@ -6,6 +6,10 @@ Got Claude (or another AI)? Got hosting with PHP? Then you can have a photo feed
 
 Your AI finds real articles by real people. You scroll, like, dislike and say why. The next batch follows what you said.
 
+[![Example feed: cards with photos, likes with stars and reasons, saved posts](docs/images/overview.jpg)](docs/images/feed.jpg)
+
+*The real app with made-up example posts. [See it as one long phone screen](docs/images/feed.jpg).*
+
 ## What it does
 
 - One column of photo cards on a phone, two on a tablet. Every card links to the original.
@@ -19,10 +23,16 @@ Your AI finds real articles by real people. You scroll, like, dislike and say wh
 - Hosting with PHP 8.1 or newer, ideally Apache, and an FTP account
 - Any AI that can search the web and write JSON. The guides use Claude.
 
-## Start
+## Set it up
 
-1. Put the app on your hosting: [docs/install.md](docs/install.md)
-2. Connect your AI: [docs/connect-ai.md](docs/connect-ai.md)
+1. **Get the app.** Download the ZIP from Releases if there is one, or run `npm ci && npm run build` and take what is in `dist/`.
+2. **Upload it** by FTP into a new folder with a random name, such as `q7m2xk9d4t`.
+3. **Open `install.php`** in that folder. It checks PHP, sets your password and gives you a key for your AI.
+4. **Open the feed,** then write in Settings what you want, what you never want, and which websites to look at.
+5. **Connect your AI.** Do it by hand with a file, or let a Claude scheduled job bring new posts every morning.
+6. **Add it to your Home Screen,** then like and dislike. The next posts follow what you said.
+
+The details: [installation](docs/install.md) · [connecting your AI](docs/connect-ai.md)
 
 More: [automatic upload with GitHub Actions](docs/deploy.md) · [JSON format](docs/format.md) · [the prompt](prompts/find-posts.md)
 
@@ -42,3 +52,5 @@ For `npm test`, get a browser once with `npx playwright install chromium`.
 ## License
 
 MIT
+
+The photos in the example pictures are free to use (CC0): [Ford Capri](https://commons.wikimedia.org/wiki/File:Ford_Capri_Mk_III_(18589628329).jpg) by Rob Mitchell, [workshop model](https://www.rawpixel.com/image/8057827/luthiers-workshop-model) from The Met, [garden](https://stocksnap.io/photo/vegetable-garden-LGNABNUOFF) by Matt Bango, [circuit board](https://stocksnap.io/photo/computer-board-CGZ3XDOZHV) by Lenharth Systems, [cottages](https://www.flickr.com/photos/89918055@N05/52388747751) by John K Thorne, and [plane](https://www.rawpixel.com/image/3303918/free-photo-image-apparel-cc0-clothing), [shutters](https://www.rawpixel.com/image/6038632/old-wooden-window-free-public-domain-cc0-photo) and [jam](https://www.rawpixel.com/image/5923151/photo-image-public-domain-fruit-food) from rawpixel.
