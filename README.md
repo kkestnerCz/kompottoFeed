@@ -6,6 +6,8 @@ Got Claude (or another AI)? Got hosting with PHP? Then you can have a photo feed
 
 Your AI finds real articles by real people. You scroll, like, dislike and say why. The next batch follows what you said.
 
+> **A personal project, still in progress.** Things may change or break. Use it at your own risk: it comes without any warranty, and I take no responsibility for any damage or lost data.
+
 [![Example feed: cards with photos, likes with stars and reasons, saved posts](docs/images/overview.jpg)](docs/images/feed.jpg)
 
 *The real app with made-up example posts. [See it as one long phone screen](docs/images/feed.jpg).*
