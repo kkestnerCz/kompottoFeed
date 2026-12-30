@@ -1,0 +1,99 @@
+{
+    "packs": [
+        {
+            "id": "makers",
+            "name": "Makers and electronics",
+            "sites": [
+                "https://hackaday.com",
+                "https://hackaday.io/projects",
+                "https://makezine.com",
+                "https://blog.arduino.cc",
+                "https://blog.adafruit.com",
+                "https://www.instructables.com"
+            ]
+        },
+        {
+            "id": "printing",
+            "name": "3D printing",
+            "sites": [
+                "https://www.thingiverse.com",
+                "https://www.printables.com",
+                "https://hackaday.com/tag/3d-printing/"
+            ]
+        },
+        {
+            "id": "opensource",
+            "name": "GitHub and open source",
+            "sites": [
+                "https://github.com/trending",
+                "https://lobste.rs",
+                "https://hackaday.io/projects"
+            ]
+        },
+        {
+            "id": "wood",
+            "name": "Woodworking",
+            "sites": [
+                "https://www.popularwoodworking.com",
+                "https://blog.lostartpress.com",
+                "https://woodgears.ca",
+                "https://pfollansbee.wordpress.com"
+            ]
+        },
+        {
+            "id": "guitars",
+            "name": "Guitars and audio",
+            "sites": [
+                "https://www.frets.com",
+                "https://www.runoffgroove.com",
+                "https://hackaday.com/tag/guitar/"
+            ]
+        },
+        {
+            "id": "cars",
+            "name": "Old cars",
+            "sites": [
+                "https://bringatrailer.com",
+                "https://hackaday.com/tag/restoration/"
+            ]
+        },
+        {
+            "id": "garden",
+            "name": "Garden",
+            "sites": [
+                "https://laidbackgardener.blog",
+                "https://www.theartofdoingstuff.com",
+                "https://solar.lowtechmagazine.com"
+            ]
+        },
+        {
+            "id": "houses",
+            "name": "Old houses",
+            "sites": [
+                "https://www.littlehouseonthecorner.com",
+                "https://oldtownhome.com"
+            ]
+        },
+        {
+            "id": "retro",
+            "name": "Retro computers and games",
+            "sites": [
+                "https://www.retrorgb.com",
+                "https://hackaday.com/category/classic-hacks/"
+            ]
+        },
+        {
+            "id": "music",
+            "name": "Music",
+            "sites": [
+                "https://daily.bandcamp.com",
+                "https://aquariumdrunkard.com"
+            ]
+        },
+        {
+            "id": "beautiful",
+            "name": "Art, photos and design",
+            "sites": ["https://www.thisiscolossal.com", "https://petapixel.com"]
+        }
+    ]
+}

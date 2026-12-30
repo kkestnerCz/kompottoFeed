@@ -1,0 +1,8 @@
+node_modules
+dist
+local
+*.local
+*.tsbuildinfo
+.vite
+.DS_Store
+.claude/settings.local.json

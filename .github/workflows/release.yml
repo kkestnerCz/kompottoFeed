@@ -1,0 +1,25 @@
+# Attaches a ready-to-upload ZIP to every published release.
+name: Release ZIP
+
+on:
+    release:
+        types: [published]
+
+permissions:
+    contents: write
+
+jobs:
+    zip:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: 22
+            - run: npm ci
+            - run: npm run build
+            - run: cd dist && zip -r ../kompotto-feed.zip .
+            - run: gh release upload "$TAG" kompotto-feed.zip
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  TAG: ${{ github.event.release.tag_name }}

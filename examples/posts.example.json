@@ -1,0 +1,24 @@
+{
+    "format": 1,
+    "posts": [
+        {
+            "url": "https://example.com/bird-table",
+            "title": "A bird table from one old pallet",
+            "summary": "One evening, one saw and no plans. The writer shows every cut and what went wrong with the roof.",
+            "topic": "Garden",
+            "subjects": ["birds", "pallet wood"],
+            "photo": "https://example.com/bird-table.jpg",
+            "author": "Jane Example",
+            "source": "Example Garden Blog",
+            "published": "2024",
+            "effort": "One evening",
+            "why": "You like small projects with step photos"
+        },
+        {
+            "url": "https://example.com/tube-radio",
+            "title": "Waking up a 1950s radio",
+            "topic": "Electronics"
+        }
+    ],
+    "sites": [{"url": "https://example.com", "status": "works", "note": ""}]
+}

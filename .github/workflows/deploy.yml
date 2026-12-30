@@ -1,0 +1,58 @@
+# Builds the app and uploads it over FTPS on every push to main.
+# Without the FTP secrets it only builds, so it is safe to leave on.
+# Setup: docs/deploy.md
+name: Deploy
+
+on:
+    push:
+        branches: [main]
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+# Two uploads at once would fight over the list of files on the server.
+concurrency:
+    group: deploy
+    cancel-in-progress: false
+
+jobs:
+    deploy:
+        runs-on: ubuntu-latest
+        env:
+            # A step's `if` can't read secrets, it can read an env var.
+            FTP_SERVER: ${{ secrets.FTP_SERVER }}
+        steps:
+            - uses: actions/checkout@v7
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: 22
+                  cache: npm
+            - run: npm ci
+            - run: npm run lint
+            - run: npm run build
+
+            # Deletes only files it uploaded before. Your password file, posts
+            # and likes are made on the server and are never touched.
+            - name: Upload
+              if: env.FTP_SERVER != ''
+              uses: SamKirkland/FTP-Deploy-Action@3a9c65ae0fc12ac924ccef8afc26941cc43aad0b # v4.4.0
+              with:
+                  server: ${{ secrets.FTP_SERVER }}
+                  username: ${{ secrets.FTP_USERNAME }}
+                  password: ${{ secrets.FTP_PASSWORD }}
+                  protocol: ftps
+                  local-dir: ./dist/
+                  # Only needed if the FTP account isn't locked to the folder.
+                  # A secret, because the logs of a public repo are public.
+                  server-dir: ${{ secrets.FTP_SERVER_DIR || './' }}
+                  state-name: .ftp-deploy-kompotto-state.json
+                  exclude: |
+                      config.php
+                      setup-code.php
+                      data-*
+                      data-*/**
+
+            - name: Skip the upload without FTP secrets
+              if: env.FTP_SERVER == ''
+              run: echo "::notice::No FTP_SERVER secret, so nothing was uploaded."

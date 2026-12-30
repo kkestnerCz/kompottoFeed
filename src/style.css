@@ -1,0 +1,335 @@
+:root {
+    --paper: #fbf6ee;
+    --card: #fffdf9;
+    --ink: #2c2320;
+    --soft: #6d5d54;
+    --line: #dccfc0;
+    --cherry: #a3243b;
+    --on-cherry: #fff;
+    --leaf: #4f6b2a;
+    color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+    :root {
+        --paper: #1b1615;
+        --card: #26201e;
+        --ink: #f1e8df;
+        --soft: #b8a799;
+        --line: #443935;
+        --cherry: #f0899a;
+        --on-cherry: #2a0c12;
+        --leaf: #a9c873;
+    }
+}
+* {
+    box-sizing: border-box;
+}
+body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font:
+        1rem/1.5 system-ui,
+        sans-serif;
+    overflow-wrap: anywhere;
+}
+h1,
+h2,
+.logo {
+    font-family: Georgia, 'Iowan Old Style', serif;
+    line-height: 1.2;
+    text-wrap: balance;
+}
+button,
+.button,
+input,
+textarea {
+    font: inherit;
+    color: inherit;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--card);
+}
+button,
+.button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0 14px;
+    cursor: pointer;
+    text-decoration: none;
+}
+button[aria-pressed='true'],
+.main {
+    background: var(--cherry);
+    border-color: var(--cherry);
+    color: var(--on-cherry);
+}
+button.like[aria-pressed='true'] {
+    background: var(--leaf);
+    border-color: var(--leaf);
+    color: var(--paper);
+}
+:focus-visible {
+    outline: 3px solid var(--cherry);
+    outline-offset: 2px;
+}
+input,
+textarea {
+    width: 100%;
+    padding: 10px 12px;
+}
+input[type='checkbox'] {
+    width: 22px;
+    height: 22px;
+    margin: 0;
+    flex: none;
+    accent-color: var(--cherry);
+}
+fieldset {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+}
+fieldset label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+}
+.error {
+    color: var(--cherry);
+    font-weight: 600;
+}
+.good {
+    color: var(--leaf);
+    font-weight: 600;
+}
+.row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.top {
+    position: sticky;
+    /* On a phone only the mood row stays, the rest scrolls away. */
+    top: calc(-104px - env(safe-area-inset-top));
+    z-index: 1;
+    background: var(--paper);
+    border-bottom: 1px solid var(--line);
+    padding: max(8px, env(safe-area-inset-top)) 12px 8px;
+}
+.top > * {
+    max-width: 1100px;
+    margin: 0 auto;
+}
+.logo {
+    font-size: 1.3rem;
+    color: var(--cherry);
+}
+nav {
+    display: flex;
+    gap: 6px;
+    order: 3;
+    width: 100%;
+}
+nav button {
+    flex: 1;
+    padding: 0 8px;
+    white-space: nowrap;
+}
+.topics {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 8px 0 2px;
+    scrollbar-width: none;
+}
+.topics button {
+    flex: none;
+    border-radius: 22px;
+}
+
+.feed {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 12px;
+}
+.resume {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+.cards {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+    max-width: 560px;
+    margin: 0 auto;
+}
+article {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+    scroll-margin-top: 78px;
+}
+/* A fixed shape, so nothing jumps while the photos load. */
+.photo {
+    display: block;
+    aspect-ratio: 4 / 3;
+    background: var(--line);
+    text-decoration: none;
+}
+.photo img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.nophoto {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    padding: 24px;
+    text-align: center;
+    font:
+        700 1.4rem/1.25 Georgia,
+        serif;
+    background: var(--cherry);
+    color: var(--on-cherry);
+}
+.text {
+    padding: 14px;
+    display: grid;
+    gap: 8px;
+}
+.text p,
+.text h2 {
+    margin: 0;
+}
+.text h2 {
+    font-size: 1.35rem;
+}
+.text h2 a {
+    color: inherit;
+    text-decoration: none;
+}
+.kicker {
+    color: var(--cherry);
+    font-weight: 600;
+    font-size: 0.875rem;
+}
+.meta {
+    color: var(--soft);
+    font-size: 0.9rem;
+}
+.actions {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+}
+.quiet {
+    justify-content: flex-start;
+    text-align: left;
+    border: 0;
+    padding: 0;
+    background: none;
+    color: var(--soft);
+    text-decoration: underline;
+}
+.why {
+    display: grid;
+    gap: 10px;
+    border-top: 1px solid var(--line);
+    padding-top: 10px;
+}
+.why fieldset {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    column-gap: 12px;
+}
+.stars {
+    display: flex;
+}
+.stars button,
+.stars button[aria-pressed='true'] {
+    border: 0;
+    padding: 0;
+    width: 48px;
+    font-size: 1.9rem;
+    background: none;
+    color: var(--soft);
+}
+.stars button.on {
+    color: #c98512;
+}
+.end {
+    min-height: 40vh;
+    padding: 32px 12px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+    align-content: flex-start;
+    text-align: center;
+}
+.end p {
+    width: 100%;
+}
+
+.narrow {
+    max-width: 560px;
+    margin: 0 auto;
+    padding: 24px 16px 60px;
+}
+.narrow form,
+.narrow section {
+    display: grid;
+    gap: 10px;
+    justify-items: start;
+}
+.settings h1 {
+    margin: 0;
+}
+.settings h2 {
+    margin: 20px 0 0;
+}
+.settings section p {
+    margin: 0;
+}
+.line {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+}
+.line input {
+    width: 90px;
+}
+
+@media (min-width: 700px) {
+    .top {
+        top: 0;
+    }
+    nav {
+        order: 0;
+        width: auto;
+    }
+    .cards {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        max-width: none;
+    }
+    article {
+        scroll-margin-top: 130px;
+    }
+}
