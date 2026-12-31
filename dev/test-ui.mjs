@@ -78,21 +78,34 @@ await card(0)
 await card(1).getByText('boring').waitFor()
 step('like with stars, dislike and save survive a reload')
 
+const log = () =>
+    readFileSync(join(data, 'log', readdirSync(join(data, 'log'))[0]), 'utf8')
+const landsOn = (title) =>
+    page.waitForFunction((t) => {
+        const c = [...document.querySelectorAll('article')].find(
+            (a) => a.querySelector('h2').innerText === t,
+        )
+        const top = c?.getBoundingClientRect().top
+        return top > 0 && top < 400
+    }, title)
+assert.equal(await page.locator('article').count(), 12, 'not the whole day')
+await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
 const title = await card(12).locator('h2').innerText()
 await card(12).evaluate((e) => e.scrollIntoView())
+await page.waitForTimeout(2500)
+assert.ok(!log().includes('"bottom"'), 'cards not drawn yet are not read')
+await page.reload()
+await page.getByRole('button', {name: 'Continue where I stopped'}).click()
+await landsOn(title)
+step('a long day is drawn bit by bit and Continue finds a card further down')
+
 await page.waitForTimeout(2500)
 await send(samplePosts(31, 'new'))
 await page.reload()
 await page.getByText('31 new').waitFor()
 await page.screenshot({path: 'local/shots/phone-top.png'})
 await page.getByRole('button', {name: 'Continue where I stopped'}).click()
-await page.waitForFunction((t) => {
-    const c = [...document.querySelectorAll('article')].find(
-        (a) => a.querySelector('h2').innerText === t,
-    )
-    const top = c?.getBoundingClientRect().top
-    return top > 0 && top < 400
-}, title)
+await landsOn(title)
 await page.screenshot({path: 'local/shots/phone-scrolled.png'})
 step('new posts are counted and Continue finds the old place')
 
@@ -120,8 +133,6 @@ const scrollToBottom = async () => {
 }
 await scrollToBottom()
 assert.equal(await page.locator('article').count(), 71)
-const log = () =>
-    readFileSync(join(data, 'log', readdirSync(join(data, 'log'))[0]), 'utf8')
 for (let i = 0; i < 20 && !log().includes('"bottom"'); i++)
     await page.waitForTimeout(100)
 assert.match(log(), /"bottom".*"seen":71/)

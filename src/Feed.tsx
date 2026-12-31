@@ -10,6 +10,8 @@ const VIEWS: {id: View; name: string}[] = [
     {id: 'saved', name: 'In the jar'},
 ]
 const LONG_AWAY = 3 * 60 * 60 * 1000
+// So many cards are drawn at once. Even, for the two columns on a tablet.
+const BATCH = 12
 
 interface Props {
     onSettings: () => void
@@ -21,6 +23,9 @@ export function Feed({onSettings, onLogout}: Props) {
     const [topic, setTopic] = useState('')
     const [topics, setTopics] = useState<string[]>([])
     const [posts, setPosts] = useState<Post[]>([])
+    // A page has whole days, so not all of its cards are drawn right away.
+    const [drawn, setDrawn] = useState(BATCH)
+    const waiting = posts.length > drawn
     const [next, setNext] = useState<string | null>(null)
     const [state, setState] = useState<'loading' | 'ready' | 'failed'>(
         'loading',
@@ -82,6 +87,7 @@ export function Feed({onSettings, onLogout}: Props) {
         // Loading is the point of this effect: the list follows the filters.
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setOlder('')
+        setDrawn(BATCH)
         setPlaying('')
         load('')
     }, [load, visit])
@@ -97,26 +103,29 @@ export function Feed({onSettings, onLogout}: Props) {
         return () => document.removeEventListener('visibilitychange', turn)
     }, [])
 
-    // Load more well before the end, so the scrolling never stops.
+    // Draw more well before the end, so the scrolling never stops. The next
+    // page is loaded once there is nothing left to draw.
     useEffect(() => {
         const mark = end.current
-        if (!mark || state !== 'ready') return
+        if (!mark || (!waiting && state !== 'ready')) return
         const watcher = new IntersectionObserver(
             ([entry]) => {
                 if (!entry.isIntersecting) return
-                if (next) load(next, '', older)
+                if (waiting) setDrawn(drawn + BATCH)
+                else if (next) load(next, '', older)
             },
             {rootMargin: '1500px'},
         )
         watcher.observe(mark)
         return () => watcher.disconnect()
-    }, [state, next, older, load])
+    }, [state, next, older, load, drawn, waiting])
 
     // Reaching the real end is worth knowing: these posts won't come back in
     // the feed, and the AI should bring more.
     useEffect(() => {
         const mark = end.current
-        if (!mark || state !== 'ready' || next || !posts.length) return
+        if (!mark || state !== 'ready' || waiting || next || !posts.length)
+            return
         const watcher = new IntersectionObserver(([entry]) => {
             if (!entry.isIntersecting || bottomLogged.current) return
             // Right after a switch the posts still belong to the last list.
@@ -136,7 +145,7 @@ export function Feed({onSettings, onLogout}: Props) {
         })
         watcher.observe(mark)
         return () => watcher.disconnect()
-    }, [state, next, posts, view, topic])
+    }, [state, next, posts, waiting, view, topic])
 
     // Remember the first card still on the screen.
     useEffect(() => {
@@ -174,13 +183,17 @@ export function Feed({onSettings, onLogout}: Props) {
     }, [view, topic])
 
     useEffect(() => {
-        if (!target) return
-        const card = document.querySelector(`[data-id="${target}"]`)
-        if (!card) return
-        card.scrollIntoView()
-        // eslint-disable-next-line react-hooks/set-state-in-effect
+        const at = posts.findIndex((p) => p.id === target)
+        if (at < 0) return
+        // With cards below it too, or it couldn't scroll up to the top.
+        if (waiting && drawn < at + BATCH) {
+            // eslint-disable-next-line react-hooks/set-state-in-effect
+            setDrawn(at + BATCH)
+            return
+        }
+        document.querySelector(`[data-id="${target}"]`)?.scrollIntoView()
         setTarget('')
-    }, [target, posts])
+    }, [target, posts, drawn, waiting])
 
     async function resume() {
         if (!place) return
@@ -208,8 +221,9 @@ export function Feed({onSettings, onLogout}: Props) {
     const canResume = place && view === 'feed' && !topic && posts.length > 0
     const fresh = posts.filter((p) => place && p.added > place.at).length
     const reached = view === 'feed' && !canResume ? lastEnd : null
-    const seen = older ? posts.filter((p) => p.added <= older) : []
-    const unseen = older ? posts.filter((p) => p.added > older) : posts
+    const cards = posts.slice(0, drawn)
+    const seen = older ? cards.filter((p) => p.added <= older) : []
+    const unseen = older ? cards.filter((p) => p.added > older) : cards
 
     return (
         <>
@@ -308,7 +322,7 @@ export function Feed({onSettings, onLogout}: Props) {
                             </button>
                         </>
                     )}
-                    {state === 'ready' && !next && (
+                    {state === 'ready' && !waiting && !next && (
                         <End
                             view={view}
                             topic={topic}
