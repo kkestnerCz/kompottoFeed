@@ -80,7 +80,7 @@ step('like with stars, dislike and save survive a reload')
 
 const title = await card(12).locator('h2').innerText()
 await card(12).evaluate((e) => e.scrollIntoView())
-await page.waitForTimeout(500)
+await page.waitForTimeout(2500)
 await send(samplePosts(31, 'new'))
 await page.reload()
 await page.getByText('31 new').waitFor()
@@ -103,18 +103,22 @@ await card(0).waitFor()
 assert.ok((await page.locator('article').count()) < 71)
 const atBottom = () =>
     page.evaluate(() => innerHeight + scrollY >= document.body.scrollHeight - 5)
-for (
-    let i = 0;
-    i < 40 &&
-    !(
-        (await page.getByText("That's the bottom").count()) &&
-        (await atBottom())
-    );
-    i++
-) {
-    await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
-    await page.waitForTimeout(150)
+const scrollToBottom = async () => {
+    for (
+        let i = 0;
+        i < 40 &&
+        !(
+            (await page
+                .getByText(/That's (the bottom|everything new)/)
+                .count()) && (await atBottom())
+        );
+        i++
+    ) {
+        await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
+        await page.waitForTimeout(150)
+    }
 }
+await scrollToBottom()
 assert.equal(await page.locator('article').count(), 71)
 const log = () =>
     readFileSync(join(data, 'log', readdirSync(join(data, 'log'))[0]), 'utf8')
@@ -122,6 +126,64 @@ for (let i = 0; i < 20 && !log().includes('"bottom"'); i++)
     await page.waitForTimeout(100)
 assert.match(log(), /"bottom".*"seen":71/)
 step('scrolling loads everything and the bottom is logged')
+
+await page.reload()
+await page.getByText(/You reached the end on .+ Nothing new here/).waitFor()
+assert.equal(await page.locator('article').count(), 0)
+await page.screenshot({path: 'local/shots/phone-nothing-new.png'})
+await page.getByRole('button', {name: 'Show older posts'}).click()
+await card(0).waitFor()
+await scrollToBottom()
+assert.equal(await page.locator('article').count(), 71)
+const pressed = (name, button) =>
+    page
+        .locator('article')
+        .filter({has: page.getByRole('heading', {name, exact: true})})
+        .getByRole('button', {name: button, exact: true, pressed: true})
+        .waitFor()
+await pressed('old number 1', 'Like')
+await pressed('old number 2', 'Dislike')
+await pressed('old number 3', 'Saved')
+step('read posts stay away, the older ones keep likes and saves')
+
+await send(samplePosts(5, 'today'))
+// The next morning the phone wakes the app up instead of opening it again.
+await page.evaluate(() => {
+    const turn = (value) => {
+        Object.defineProperty(document, 'visibilityState', {
+            value,
+            configurable: true,
+        })
+        document.dispatchEvent(new Event('visibilitychange'))
+    }
+    const now = Date.now
+    turn('hidden')
+    Date.now = () => now() + 12 * 60 * 60 * 1000
+    turn('visible')
+    Date.now = now
+})
+await page.getByText('New since then:').waitFor()
+assert.equal(await page.locator('article').count(), 5)
+await page.screenshot({path: 'local/shots/phone-new-since.png'})
+step('the next batch shows only the new posts')
+
+await card(3).evaluate((e) => e.scrollIntoView())
+await page.waitForTimeout(2500)
+await send(samplePosts(4, 'late'))
+await page.reload()
+await page.getByText('4 new').waitFor()
+await page.getByRole('button', {name: 'Continue where I stopped'}).click()
+await scrollToBottom()
+await page.waitForLoadState('networkidle')
+await page.reload()
+await card(0).waitFor()
+assert.deepEqual(await page.locator('article h2').allInnerTexts(), [
+    'late number 1',
+    'late number 2',
+    'late number 3',
+    'late number 4',
+])
+step('posts that Continue jumped over are still new')
 
 await page.getByRole('button', {name: 'Garden'}).click()
 await page.waitForFunction(
@@ -136,6 +198,12 @@ await page.waitForFunction(
     () => document.querySelectorAll('article').length === 1,
 )
 step('moods and saved posts')
+await page.getByRole('link', {name: 'Kompotto'}).click()
+await page.waitForFunction(
+    () => document.querySelectorAll('article').length === 4,
+)
+await page.getByRole('button', {name: 'Feed', pressed: true}).waitFor()
+step('the name leads to the feed')
 
 await page.getByRole('button', {name: 'Settings'}).click()
 await page.getByLabel('More of this').fill('Ford Capri')

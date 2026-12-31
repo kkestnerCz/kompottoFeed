@@ -78,18 +78,62 @@ function with_marks(array $posts): array
 }
 
 /**
+ * How far the reader got. "end" is when they last reached the end of the feed
+ * and the newest post they had then, "place" is the card they stopped at.
+ */
+function reading(): array
+{
+    return is_file(data_path('reading.json'))
+        ? read_json('reading.json')
+        : ['end' => logged_end(), 'place' => null];
+}
+
+/**
+ * Data from before reading.json: only the log knows that the end was reached.
+ * It has no newest post, but at the end "seen" was every post there was, so
+ * counting from the oldest one finds it.
+ */
+function logged_end(): ?array
+{
+    foreach (array_reverse(glob(data_path('log/*.jsonl')) ?: []) as $file) {
+        foreach (array_reverse(file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: []) as $line) {
+            $event = json_decode($line, true);
+            if (($event['type'] ?? '') === 'bottom' && $event['view'] === 'feed' && $event['topic'] === '') {
+                $added = [];
+                foreach (post_days() as $day) {
+                    array_push($added, ...array_column(read_json("posts/$day.json"), 'added'));
+                }
+                sort($added);
+                return ['at' => $event['at'], 'newest' => $added[$event['seen'] - 1] ?? $event['at']];
+            }
+        }
+    }
+    return null;
+}
+
+/**
  * One page of the feed. $before is the last day the reader already has,
  * $through makes the page long enough to reach a day the reader stopped at.
+ * The feed has only posts added after the end the reader reached last time.
+ * $older is such an end: it gives the posts up to it instead.
  */
-function feed_page(string $view, string $topic, string $before, string $through): array
+function feed_page(string $view, string $topic, string $before, string $through, string $older): array
 {
     $marks = $view === 'unrated' ? read_json('marks.json') : [];
+    ['end' => $end, 'place' => $place] = reading();
+    $newest = $end['newest'] ?? '';
+    $since = $view === 'unrated' || $older !== '' ? '' : $newest;
     $posts = [];
     $next = null;
-    $days = array_values(array_filter(post_days(), fn($day) => $before === '' || $day < $before));
+    $days = array_values(array_filter(post_days(), fn($day) => ($before === '' || $day < $before)
+        && $day >= substr($since, 0, 10)
+        && ($older === '' || $day <= substr($older, 0, 10))));
     foreach ($days as $i => $day) {
         foreach (read_json("posts/$day.json") as $post) {
-            if (($topic === '' || $post['topic'] === $topic) && !isset($marks[$post['id']])) {
+            if (($topic === '' || $post['topic'] === $topic)
+                && !isset($marks[$post['id']])
+                && $post['added'] > $since
+                && ($older === '' || $post['added'] <= $older)) {
                 $posts[] = $post;
             }
         }
@@ -98,7 +142,12 @@ function feed_page(string $view, string $topic, string $before, string $through)
             break;
         }
     }
-    return ['posts' => with_marks($posts), 'next' => $next];
+    return [
+        'posts' => with_marks($posts),
+        'next' => $next,
+        'end' => $end,
+        'place' => $place && $place['added'] > $newest ? $place : null,
+    ];
 }
 
 function saved_page(string $topic): array

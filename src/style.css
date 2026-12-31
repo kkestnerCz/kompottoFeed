@@ -129,8 +129,13 @@ fieldset label {
     margin: 0 auto;
 }
 .logo {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
     font-size: 1.3rem;
+    font-weight: 700;
     color: var(--cherry);
+    text-decoration: none;
 }
 nav {
     display: flex;
@@ -166,6 +171,14 @@ nav button {
     align-items: center;
     gap: 8px;
     margin-bottom: 12px;
+}
+.note {
+    margin: 0 0 12px;
+    text-align: center;
+}
+h2.note {
+    margin-top: 32px;
+    font-size: 1.35rem;
 }
 .cards {
     display: grid;

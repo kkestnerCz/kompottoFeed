@@ -27,10 +27,25 @@ export interface Post {
 
 export type View = 'feed' | 'unrated' | 'saved'
 
+/** The last time the reader reached the end, and the newest post by then. */
+export interface LastEnd {
+    at: string
+    newest: string
+}
+
+/** The card the reader stopped at, a post id survives new posts above it. */
+export interface Place {
+    id: string
+    added: string
+    at: string
+}
+
 export interface Page {
     posts: Post[]
     next: string | null
     topics: string[]
+    end?: LastEnd | null
+    place?: Place | null
 }
 
 export interface Settings {

@@ -21,11 +21,14 @@ function address(action: string, params: Record<string, string> = {}) {
     return `./api/index.php?${new URLSearchParams({do: action, ...params})}`
 }
 
+// Some hosts change the cache headers, and then old likes and posts come back.
+// "no-store" skips the browser's cache, the time skips one on the way.
 export async function get<T>(
     action: string,
     params?: Record<string, string>,
 ): Promise<T> {
-    return read<T>(await fetch(address(action, params)))
+    const url = address(action, {...params, t: String(Date.now())})
+    return read<T>(await fetch(url, {cache: 'no-store'}))
 }
 
 // keepalive lets the last change finish even when the app is being closed.

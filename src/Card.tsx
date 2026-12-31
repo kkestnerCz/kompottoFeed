@@ -9,7 +9,7 @@ const LIKE_REASONS = [
     'website',
     'photos',
     'writing',
-    'I want to build this',
+    'I want to try this',
 ]
 const DISLIKE_REASONS = [
     'boring',
@@ -125,7 +125,7 @@ export const Card = memo(function Card({post, onChange}: Props) {
     }
 
     return (
-        <article data-id={post.id} data-day={post.added.slice(0, 10)}>
+        <article data-id={post.id}>
             <a {...link} className="photo" tabIndex={-1} aria-hidden="true">
                 <Photo post={post} />
             </a>
@@ -226,6 +226,11 @@ function Why(props: {
 }) {
     const {id, mark, onChange, onClose} = props
     const like = mark.verdict === 'like'
+    // A reason that was renamed since can still be unticked.
+    const reasons = new Set([
+        ...(like ? LIKE_REASONS : DISLIKE_REASONS),
+        ...mark.reasons,
+    ])
     const toggle = (reason: string) =>
         onChange({
             reasons: mark.reasons.includes(reason)
@@ -255,7 +260,7 @@ function Why(props: {
                 <legend>
                     {like ? 'What do you like?' : 'Why not?'} (optional)
                 </legend>
-                {(like ? LIKE_REASONS : DISLIKE_REASONS).map((reason) => (
+                {[...reasons].map((reason) => (
                     <label key={reason}>
                         <input
                             type="checkbox"

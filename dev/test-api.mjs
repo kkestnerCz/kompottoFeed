@@ -168,6 +168,8 @@ await ok(
         )
     },
 )
+// Posts carry whole seconds, so the next batch has to wait for a new one.
+const nextSecond = () => new Promise((done) => setTimeout(done, 1100))
 let posts
 await ok('the feed shows them', async () => {
     const r = (await call('feed')).data
@@ -196,6 +198,7 @@ await ok('older days come page by page, also up to a chosen day', async () => {
         join(folder, 'posts', today),
         join(folder, 'posts', '2026-01-01.json'),
     )
+    await nextSecond()
     await call('import', {posts: samplePosts(31, 'new')}, ai)
     const first = (await call('feed')).data
     assert.equal(first.posts.length, 31)
@@ -255,6 +258,61 @@ await ok('saves, bottom hits and time away are kept', async () => {
     assert.equal(f.saved.length, 1)
     await call('save', {id: posts[2].id, saved: false})
     assert.equal((await call('feed&view=saved')).data.posts.length, 0)
+})
+await ok('the feed goes on after the end the reader reached', async () => {
+    const feed = async (more = '') => (await call(`feed&view=feed${more}`)).data
+    const bottom = (newest, more) =>
+        call('event', {type: 'bottom', view: 'feed', newest, ...more})
+
+    // The bottom hit above has no newest post, like all from older versions.
+    assert.equal((await feed()).posts.length, 0)
+    await bottom(undefined, {seen: 36})
+    assert.equal((await feed()).posts.length, 31, 'only 36 posts were seen')
+    await bottom(undefined, {seen: 67})
+    const before = await feed()
+    assert.equal(before.posts.length, 0)
+
+    const upTo = `&older=${encodeURIComponent(before.end.newest)}`
+    const older = await feed(`${upTo}&through=2026-01-01`)
+    assert.equal(older.posts.length, 67)
+    assert.equal(
+        older.posts.find((p) => p.id === posts[0].id).mark.verdict,
+        'like',
+    )
+    const first = await feed(upTo)
+    const second = await feed(`${upTo}&before=${first.next}`)
+    assert.deepEqual([first.posts.length, second.posts.length], [31, 36])
+
+    await nextSecond()
+    await call('import', {posts: samplePosts(3, 'morning')}, ai)
+    const [morning] = (await feed()).posts
+    await nextSecond()
+    await call('import', {posts: samplePosts(2, 'evening')}, ai)
+    assert.equal((await feed()).posts.length, 5)
+    await bottom(morning.id)
+    const evening = (await feed()).posts
+    assert.deepEqual(
+        evening.map((p) => p.title),
+        ['evening number 1', 'evening number 2'],
+        'posts that came while reading are still new',
+    )
+
+    await bottom(evening[0].id, {topic: 'Garden'})
+    await bottom(evening[0].id, {view: 'unrated'})
+    assert.equal((await feed()).posts.length, 2, 'only the whole feed counts')
+
+    await call('event', {type: 'place', id: evening[1].id})
+    assert.equal((await feed()).place.id, evening[1].id)
+    await bottom(evening[0].id)
+    const after = await feed()
+    assert.deepEqual([after.posts.length, after.place], [0, null])
+    await bottom(morning.id)
+    assert.equal((await feed()).posts.length, 0, 'the end never moves back')
+    assert.equal(
+        (await call('feed&view=unrated&through=2026-01-01')).data.posts.length,
+        71,
+    )
+    await nextSecond()
 })
 await ok('settings are checked', async () => {
     const r = await call('settings', {
