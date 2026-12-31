@@ -27,10 +27,11 @@ const BLANK: Mark = {verdict: '', stars: 0, reasons: [], note: ''}
 
 interface Props {
     post: Post
+    tint?: number
     onChange: (id: string, patch: Partial<Post>) => void
 }
 
-export const Card = memo(function Card({post, onChange}: Props) {
+export const Card = memo(function Card({post, tint, onChange}: Props) {
     const [mark, setMark] = useState<Mark>(post.mark ?? BLANK)
     const [open, setOpen] = useState(false)
     const [error, setError] = useState('')
@@ -125,7 +126,7 @@ export const Card = memo(function Card({post, onChange}: Props) {
     }
 
     return (
-        <article data-id={post.id}>
+        <article data-id={post.id} data-tint={tint}>
             <a {...link} className="photo" tabIndex={-1} aria-hidden="true">
                 <Photo post={post} />
             </a>
@@ -156,7 +157,11 @@ export const Card = memo(function Card({post, onChange}: Props) {
                     >
                         Dislike
                     </button>
-                    <button aria-pressed={post.saved} onClick={toggleSave}>
+                    <button
+                        className="save"
+                        aria-pressed={post.saved}
+                        onClick={toggleSave}
+                    >
                         {post.saved ? 'Saved' : 'Save'}
                     </button>
                 </div>

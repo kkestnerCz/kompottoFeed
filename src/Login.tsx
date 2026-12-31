@@ -1,6 +1,7 @@
 import {useState} from 'react'
 import type {FormEvent} from 'react'
 import {message, post} from './api.ts'
+import {showLook} from './theme.ts'
 
 export function Login({onDone}: {onDone: () => void}) {
     const [password, setPassword] = useState('')
@@ -11,7 +12,7 @@ export function Login({onDone}: {onDone: () => void}) {
         event.preventDefault()
         setBusy(true)
         try {
-            await post('login', {password})
+            showLook((await post<{look: string}>('login', {password})).look)
             onDone()
         } catch (e) {
             setError(message(e))

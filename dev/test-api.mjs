@@ -90,10 +90,12 @@ await ok('without a login everything is closed', async () => {
         'save',
         'import',
         'settings',
+        'look',
         'newkey',
         'password',
     ])
         assert.equal((await call(action, {})).status, 401, action)
+    assert.equal((await call('status')).data.look, undefined)
 })
 await ok('the AI key opens only feedback and import', async () => {
     assert.equal((await call('feedback', null, ai)).status, 200)
@@ -105,7 +107,7 @@ await ok('the AI key opens only feedback and import', async () => {
         (await call('feedback', null, {'X-Kompotto-Key': key + 'x'})).status,
         401,
     )
-    for (const action of ['mark', 'settings', 'newkey', 'password'])
+    for (const action of ['mark', 'settings', 'look', 'newkey', 'password'])
         assert.equal((await call(action, {}, ai)).status, 403, action)
     assert.equal((await call('feed', null, ai)).status, 401)
     assert.equal(
@@ -329,6 +331,16 @@ await ok('settings are checked', async () => {
     assert.deepEqual(Object.keys((await call('feedback')).data.packSites), [
         'Old cars',
     ])
+})
+await ok('the theme is kept for the user, not for the AI', async () => {
+    assert.equal((await call('status')).data.look, 'classic')
+    assert.equal((await call('look', {look: 'glass'})).data.look, 'glass')
+    for (const look of ['', '../config', 'Glass', 'a'.repeat(21), ['neon']])
+        assert.equal((await call('look', {look})).status, 400)
+    await call('settings', {wishes: 'Ford Capri', look: 'neon'})
+    assert.equal((await call('status')).data.look, 'glass')
+    assert.equal((await call('login', {password: PASSWORD})).data.look, 'glass')
+    assert.ok(!('look' in (await call('feedback')).data.settings))
 })
 await ok('photos from inside the network are refused', async () => {
     await call(

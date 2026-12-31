@@ -11,11 +11,14 @@
         <meta name="theme-color" content="#a3243b" />
         <title>Kompotto</title>
         <script>
-            // Here and not in src/, so a chosen night mode never flashes light.
+            // Here and not in src/, so a chosen night mode never flashes light
+            // and a chosen theme never flashes the default one.
             try {
                 const theme = localStorage.getItem('kompotto-theme')
                 if (theme === 'light' || theme === 'dark')
                     document.documentElement.dataset.theme = theme
+                const look = localStorage.getItem('kompotto-look')
+                if (look) document.documentElement.dataset.look = look
             } catch {
                 // Private browsing: the page follows the device.
             }

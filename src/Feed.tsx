@@ -1,6 +1,7 @@
-import {useCallback, useEffect, useRef, useState} from 'react'
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import {ApiError, get, message, post} from './api.ts'
 import {Card} from './Card.tsx'
+import {topicTints} from './theme.ts'
 import type {LastEnd, Page, Place, Post, View} from './types.ts'
 
 const VIEWS: {id: View; name: string}[] = [
@@ -200,6 +201,7 @@ export function Feed({onSettings, onLogout}: Props) {
         [],
     )
 
+    const tints = useMemo(() => topicTints(topics), [topics])
     const canResume = place && view === 'feed' && !topic && posts.length > 0
     const fresh = posts.filter((p) => place && p.added > place.at).length
     const reached = view === 'feed' && !canResume ? lastEnd : null
@@ -217,6 +219,7 @@ export function Feed({onSettings, onLogout}: Props) {
                         {VIEWS.map((v) => (
                             <button
                                 key={v.id}
+                                className={`to-${v.id}`}
                                 aria-pressed={view === v.id}
                                 onClick={() => setView(v.id)}
                             >
@@ -233,6 +236,7 @@ export function Feed({onSettings, onLogout}: Props) {
                         {['', ...topics].map((t) => (
                             <button
                                 key={t}
+                                data-tint={tints.get(t)}
                                 aria-pressed={topic === t}
                                 onClick={() => setTopic(t)}
                             >
@@ -264,7 +268,12 @@ export function Feed({onSettings, onLogout}: Props) {
                 )}
                 <div className="cards">
                     {unseen.map((p) => (
-                        <Card key={p.id} post={p} onChange={change} />
+                        <Card
+                            key={p.id}
+                            post={p}
+                            tint={tints.get(p.topic)}
+                            onChange={change}
+                        />
                     ))}
                 </div>
                 {seen.length > 0 && (
@@ -272,7 +281,12 @@ export function Feed({onSettings, onLogout}: Props) {
                         <h2 className="note">Posts you have already seen</h2>
                         <div className="cards">
                             {seen.map((p) => (
-                                <Card key={p.id} post={p} onChange={change} />
+                                <Card
+                                    key={p.id}
+                                    post={p}
+                                    tint={tints.get(p.topic)}
+                                    onChange={change}
+                                />
                             ))}
                         </div>
                     </>
