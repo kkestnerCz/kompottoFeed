@@ -40,6 +40,14 @@ const context = await browser.newContext({
     hasTouch: true,
     isMobile: true,
 })
+// New browsers give a Promise back here, older ones nothing.
+await context.addInitScript(() => {
+    const scroll = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (...options) {
+        scroll.apply(this, options)
+        return Promise.resolve()
+    }
+})
 const page = await context.newPage()
 page.setDefaultTimeout(8000)
 page.on('pageerror', (e) => problems.push(e.message))
@@ -333,7 +341,7 @@ assert.ok(right > left + 200, 'two columns on a tablet')
 await page.screenshot({path: 'local/shots/tablet.png'})
 step('two columns on a tablet')
 
-// Songs. The real player isn't loaded here: a small page stands in for it.
+// Jams. The real player isn't loaded here: a small page stands in for it.
 await page.setViewportSize({width: 390, height: 844})
 const asked = []
 await page.route(/youtube|ytimg/, (route) => {
@@ -347,39 +355,147 @@ await page.route(/youtube|ytimg/, (route) => {
 await page.goto(`${base}/index.html`)
 await card(0).waitFor()
 assert.equal(await page.locator('.song').count(), 0)
+const slots = page.locator('.slot')
+assert.equal(await slots.count(), 0)
 await page.getByRole('button', {name: 'Settings'}).click()
-const music = page.getByLabel('Bring me songs too')
+const music = page.getByLabel('Bring me new bands too')
+const howMany = page.getByLabel('Number of music cards')
 assert.equal(await music.isChecked(), false, 'music is off by default')
-assert.equal(await page.getByLabel('Songs a day').count(), 0)
+assert.equal(await howMany.count(), 0)
 await music.check()
-await page.getByLabel('Genres and years').fill('80s hits, lo-fi garage')
-await page.getByLabel('small bands').check()
-await page.getByLabel('garage and home recordings').check()
-await page.getByLabel('Songs a day').fill('4')
+await page.getByText('Saved. Fill in the empty cards').waitFor()
+assert.equal(await howMany.inputValue(), '3')
+await page.getByRole('button', {name: 'Back to the feed'}).click()
+await card(0).waitFor()
+assert.equal(await slots.count(), 3)
+step('music is off until it is turned on, then three empty cards come')
+
+const place = () =>
+    JSON.parse(readFileSync(join(data, 'reading.json'), 'utf8')).place?.id
+const placeBefore = place()
+await page.evaluate(() => scrollTo(0, 600))
+await page.waitForTimeout(1500)
+assert.ok(
+    await slots.last().evaluate((e) => e.getBoundingClientRect().bottom > 0),
+    'still among the empty cards',
+)
+assert.equal(place(), placeBefore, 'an empty card is no place to continue')
+await scrollToBottom()
+await page.waitForLoadState('networkidle')
+await page.reload()
+await page.getByText(/You reached the end on .+ Nothing new here/).waitFor()
+assert.deepEqual(
+    [await slots.count(), await page.locator('article').count()],
+    [3, 0],
+    'empty cards are not new posts',
+)
+await page.getByRole('button', {name: 'Not rated'}).click()
+await card(0).waitFor()
+assert.equal(await slots.count(), 0, 'only in the normal feed')
+await page.getByRole('button', {name: 'Feed', exact: true}).click()
+await slots.first().waitFor()
+await page.screenshot({path: 'local/shots/phone-empty-cards.png'})
+step('empty cards are not posts')
+
+const taste = slots.first()
+const tag = taste.getByLabel('Genre, style or years')
+await taste.getByRole('button', {name: 'Save this card'}).click()
+await taste.getByText('Add at least one tag').waitFor()
+await tag.fill('old country')
+await tag.press('Enter')
+await tag.pressSequentially('waltz, OLD country,')
+await taste.getByRole('button', {name: 'Remove waltz'}).click()
+await tag.fill('70s')
+await taste.getByText('Optional: bands').click()
+await taste.getByLabel('Bands I dislike').fill('Sour Plums')
+await taste.getByLabel('small bands').check()
+await page.screenshot({path: 'local/shots/phone-card.png'})
+await taste.getByRole('button', {name: 'Save this card'}).click()
+const told = page.getByText('The first jam for “old country, 70s” comes with')
+await told.waitFor()
+assert.ok(
+    await told.evaluate((e) => {
+        const {top, bottom} = e.getBoundingClientRect()
+        return top >= 0 && bottom <= innerHeight
+    }),
+    'the message is on the screen',
+)
+assert.equal(await slots.count(), 2)
+step('a card is filled in with tags, bands and fame')
+
+// Without a reload in between, the messages follow each other.
+await tag.fill('polka')
+await taste.getByRole('button', {name: 'Save this card'}).click()
+await page.getByText('The first jam for “polka” comes with').waitFor()
+assert.deepEqual([await slots.count(), await told.count()], [1, 0])
+await page.getByRole('button', {name: 'Settings'}).click()
+const mine = page.locator('.mycards li')
+await mine.first().getByText('old country · 70s').waitFor()
+await mine.nth(1).getByText('polka').waitFor()
+await page.reload()
+await slots.first().waitFor()
+assert.equal(await slots.count(), 1, 'the filled cards leave the top')
+step('two cards are saved one after the other, then Settings opens')
+
+await page.getByRole('button', {name: 'Settings'}).click()
+const nth = (n, name) =>
+    mine.nth(n).getByRole('button', {name, exact: true}).click()
+await nth(0, 'Change')
+assert.equal(
+    await mine.first().getByLabel('Bands I dislike').inputValue(),
+    'Sour Plums',
+)
+assert.ok(await mine.first().getByLabel('small bands').isChecked())
+await nth(0, 'Cancel')
+await howMany.selectOption('1')
+await page.getByText('You have 2 filled cards. Which one should go?').waitFor()
+assert.equal(await mine.count(), 2, 'only the empty one went')
+await page.getByRole('button', {name: 'Keep them all'}).click()
+assert.equal(await howMany.inputValue(), '2')
+await howMany.selectOption('1')
+await nth(1, 'Remove')
+assert.equal(await mine.count(), 2, 'not without a yes')
+page.once('dialog', (dialog) => dialog.accept())
+await nth(1, 'Remove')
+await page.waitForFunction(
+    () => document.querySelectorAll('.mycards li').length === 1,
+)
+assert.equal(await page.getByText('should go?').count(), 0)
+await howMany.selectOption('2')
+await nth(1, 'Fill in')
+await mine.nth(1).getByLabel('Genre, style or years').fill('techno')
+await nth(1, 'Save this card')
+await mine.nth(1).getByText('techno').waitFor()
+await page.screenshot({path: 'local/shots/phone-jams-settings.png'})
+// The cards are saved on their own, the big form must not bring old ones back.
 await page.getByRole('button', {name: 'Save settings'}).click()
 await page.getByText('Saved. The next batch').waitFor()
-await page.reload()
-await page.getByRole('button', {name: 'Settings'}).click()
-assert.equal(await music.isChecked(), true)
-assert.equal(await page.getByLabel('small bands').isChecked(), true)
-assert.equal(await page.getByLabel('big hits').isChecked(), false)
-assert.equal(await page.getByLabel('Songs a day').inputValue(), '4')
-await music.scrollIntoViewIfNeeded()
-await page.screenshot({path: 'local/shots/phone-jams-settings.png'})
-step('music is off until it is turned on, then the taste is kept')
+assert.deepEqual(await mine.locator('.row p').allInnerTexts(), [
+    'old country · 70s',
+    'techno',
+])
+step('Settings lists the cards and asks before a filled one goes')
 
-const song = (id, title) => ({
+const [country, techno] = JSON.parse(
+    readFileSync(join(data, 'settings.json'), 'utf8'),
+).music.cards.map((c) => c.id)
+const jam = (id, card, title, author) => ({
     kind: 'music',
+    card,
     url: `https://youtu.be/${id}`,
     title,
-    author: 'The Example Tones',
-    source: 'The Example Tones',
+    author,
+    source: author,
+    from: 'Exampleville',
+    similar: ['Rosa Example'],
     traits: ['dusty drum machine', 'no singer', 'recorded at home'],
 })
+// Enough posts under the jams, so the end is never on the screen with them.
+await send(samplePosts(14, 'below'))
 await send([
-    song('first-song1', 'Warm Tape'),
+    jam('first-song1', country, 'Warm Tape', 'The Example Tones'),
     ...samplePosts(1, 'between'),
-    song('second-song', 'Cold Jar'),
+    jam('second-song', techno, 'Cold Jar', 'The Plum Machines'),
 ])
 await page.reload()
 const one = page.locator('article').filter({hasText: 'Warm Tape'})
@@ -399,12 +515,18 @@ assert.ok(
     'Play goes under the top bar',
 )
 const player = page.locator('iframe')
-await one.getByRole('button', {name: 'Play Warm Tape'}).click()
+await one
+    .getByRole('button', {name: 'Play The Example Tones: Warm Tape'})
+    .click()
 await one.locator('iframe').waitFor()
-await two.getByRole('button', {name: 'Play Cold Jar'}).click()
+await two
+    .getByRole('button', {name: 'Play The Plum Machines: Cold Jar'})
+    .click()
 await two.locator('iframe').waitFor()
 assert.equal(await player.count(), 1, 'a second song closes the first')
-await one.getByRole('button', {name: 'Play Warm Tape'}).waitFor()
+await one
+    .getByRole('button', {name: 'Play The Example Tones: Warm Tape'})
+    .waitFor()
 assert.deepEqual(
     asked.map(({url, referer}) => [url.host + url.pathname, referer]),
     [
@@ -413,17 +535,18 @@ assert.deepEqual(
     ],
     'YouTube gets the origin and nothing more',
 )
-assert.equal(
-    await one.locator('.meta').first().innerText(),
-    'The Example Tones',
-    'the same name only once',
+assert.deepEqual(
+    await one.locator('h2, .kicker, .meta').allInnerTexts(),
+    ['Jams · old country · 70s', 'The Example Tones', 'Video: Warm Tape'],
+    'the band is the headline, its name is there only once',
 )
+await one.getByText('From Exampleville · Similar to Rosa Example').waitFor()
 const outside = two.getByRole('link', {name: 'Open on YouTube'})
 assert.equal(
     await outside.getAttribute('href'),
     'https://www.youtube.com/watch?v=second-song',
 )
-step('a song plays after a tap, one at a time')
+step('a jam plays after a tap, one at a time')
 
 // Everything on the player has to be the player, also in its corners.
 const playerFits = () =>
@@ -465,7 +588,7 @@ await page.waitForFunction(
 )
 await page.getByRole('button', {name: 'Everything'}).click()
 await page.getByRole('heading', {name: 'between number 1'}).waitFor()
-assert.equal(await player.count(), 0, 'a song never starts by itself')
+assert.equal(await player.count(), 0, 'a jam never starts by itself')
 assert.equal(asked.length, 2)
 await one.getByRole('button', {name: 'Dislike'}).click()
 assert.equal(await one.getByLabel('website').count(), 0)
@@ -474,13 +597,33 @@ await one.getByLabel('no singer').check()
 await one.getByRole('button', {name: 'Like', exact: true}).click()
 assert.equal(await one.getByLabel('too polished').count(), 0)
 await one.getByLabel('dusty drum machine').check()
-await one.getByLabel('mood').check()
-await page.screenshot({path: 'local/shots/phone-song.png'})
+await one.getByLabel('this band').check()
+await page.screenshot({path: 'local/shots/phone-jam.png'})
 await one.getByRole('button', {name: 'Done'}).click()
 await page.waitForLoadState('networkidle')
 await page.reload()
-await one.getByText('dusty drum machine · mood').waitFor()
-step('songs have their own reasons')
+await one.getByText('dusty drum machine · this band').waitFor()
+step('jams have reasons about the band')
+
+await one.getByRole('button', {name: 'Change this card'}).click()
+await one.getByRole('button', {name: 'Remove 70s'}).click()
+await one.getByLabel('Genre, style or years').fill('60s')
+await page.screenshot({path: 'local/shots/phone-jam-change.png'})
+await one.getByRole('button', {name: 'Save this card'}).click()
+await one.getByText('Saved. The next jam from this card').waitFor()
+await one.getByText('Jams · old country · 60s').waitFor()
+await two.getByText('Jams · techno').waitFor()
+assert.equal(await one.getByLabel('Genre, style or years').count(), 0)
+page.once('dialog', (dialog) => dialog.accept())
+await two.getByRole('button', {name: 'Change this card'}).click()
+await two.getByRole('button', {name: 'Remove', exact: true}).click()
+await two.getByText('The music card is removed.').waitFor()
+assert.equal(await two.locator('.kicker').innerText(), 'Jams')
+assert.equal(
+    await two.getByRole('button', {name: 'Change this card'}).count(),
+    0,
+)
+step('a card can be changed and removed from its jam')
 
 assert.deepEqual(problems, [])
 console.log('UI checks passed, pictures are in local/shots/')

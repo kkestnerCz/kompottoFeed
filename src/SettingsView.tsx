@@ -1,9 +1,10 @@
 import {useEffect, useRef, useState} from 'react'
 import type {ChangeEvent, FormEvent} from 'react'
 import {get, message, post} from './api.ts'
+import {JamsSettings} from './Jams.tsx'
 import {LOOKS, readLook, readTheme, saveTheme, showLook} from './theme.ts'
 import type {Theme} from './theme.ts'
-import type {ImportResult, Music, Pack, Settings, SiteReport} from './types.ts'
+import type {ImportResult, Pack, Settings, SiteReport} from './types.ts'
 
 interface Props {
     onClose: () => void
@@ -16,13 +17,6 @@ const THEMES: {id: Theme; name: string}[] = [
     {id: 'auto', name: 'Auto'},
     {id: 'dark', name: 'On'},
     {id: 'light', name: 'Off'},
-]
-
-const FAME = [
-    'big hits',
-    'well-known bands',
-    'small bands',
-    'garage and home recordings',
 ]
 
 export function SettingsView({onClose, onLogout}: Props) {
@@ -168,12 +162,6 @@ export function SettingsView({onClose, onLogout}: Props) {
                         value={settings.surprises}
                         onChange={(surprises) => set({surprises})}
                     />
-                    <Jams
-                        music={settings.music}
-                        onChange={(patch) =>
-                            set({music: {...settings.music, ...patch}})
-                        }
-                    />
                     <button className="main">Save settings</button>
                 </form>
             )}
@@ -181,6 +169,12 @@ export function SettingsView({onClose, onLogout}: Props) {
                 <p role="status" className={note.bad ? 'error' : 'good'}>
                     {note.text}
                 </p>
+            )}
+            {settings && (
+                <JamsSettings
+                    music={settings.music}
+                    onChange={(music) => set({music})}
+                />
             )}
             <Import />
             <Access onLogout={onLogout} />
@@ -208,92 +202,6 @@ function NumberLine(props: {
                 onChange={(e) => onChange(Number(e.target.value))}
             />
         </label>
-    )
-}
-
-/** Songs. Whoever leaves them off sees one checkbox and nothing else. */
-function Jams(props: {
-    music: Music
-    onChange: (patch: Partial<Music>) => void
-}) {
-    const {music, onChange} = props
-    return (
-        <section>
-            <h2>Jams</h2>
-            <fieldset>
-                <label>
-                    <input
-                        type="checkbox"
-                        checked={music.on}
-                        onChange={(e) => onChange({on: e.target.checked})}
-                    />
-                    Bring me songs too
-                </label>
-            </fieldset>
-            <p className="meta">
-                A few songs a day from YouTube, on top of the other posts.
-            </p>
-            {music.on && (
-                <>
-                    <p>
-                        What do you like? Every answer is optional, and you can
-                        change it any time.
-                    </p>
-                    <label htmlFor="artists">Bands and artists I like</label>
-                    <textarea
-                        id="artists"
-                        rows={3}
-                        placeholder="A few names are enough…"
-                        value={music.artists}
-                        onChange={(e) => onChange({artists: e.target.value})}
-                    />
-                    <label htmlFor="styles">Genres and years</label>
-                    <textarea
-                        id="styles"
-                        rows={3}
-                        placeholder="80s hits, lo-fi garage, old country…"
-                        value={music.styles}
-                        onChange={(e) => onChange({styles: e.target.value})}
-                    />
-                    <fieldset>
-                        <legend>How famous</legend>
-                        {FAME.map((level) => (
-                            <label key={level}>
-                                <input
-                                    type="checkbox"
-                                    checked={music.fame.includes(level)}
-                                    onChange={(e) =>
-                                        onChange({
-                                            fame: e.target.checked
-                                                ? [...music.fame, level]
-                                                : music.fame.filter(
-                                                      (f) => f !== level,
-                                                  ),
-                                        })
-                                    }
-                                />
-                                {level}
-                            </label>
-                        ))}
-                    </fieldset>
-                    <label htmlFor="avoid">Bands and genres to avoid</label>
-                    <textarea
-                        id="avoid"
-                        rows={2}
-                        placeholder="Christmas songs, anything too loud…"
-                        value={music.avoid}
-                        onChange={(e) => onChange({avoid: e.target.value})}
-                    />
-                    <NumberLine
-                        label="Songs a day"
-                        min={1}
-                        max={10}
-                        value={music.perDay}
-                        onChange={(perDay) => onChange({perDay})}
-                    />
-                </>
-            )}
-        </section>
     )
 }
 

@@ -5,9 +5,6 @@ declare(strict_types=1);
 // added to its day, so an article never comes back as new.
 
 const PAGE_SIZE = 30;
-/** All songs have the same topic, so they share one mood button. */
-const SONG_TOPIC = 'Jams';
-const SONGS_A_DAY = 10;
 
 function default_settings(): array
 {
@@ -19,13 +16,15 @@ function default_settings(): array
         'sites' => [],
         'wishes' => '',
         'never' => '',
-        'music' => ['on' => false, 'perDay' => 3, 'artists' => '', 'styles' => '', 'fame' => [], 'avoid' => ''],
+        'music' => [],
     ];
 }
 
 function settings(): array
 {
-    return array_merge(default_settings(), read_json('settings.json'));
+    $settings = array_merge(default_settings(), read_json('settings.json'));
+    $settings['music'] = music($settings['music']);
+    return $settings;
 }
 
 function clean_settings(array $in): array
@@ -38,7 +37,6 @@ function clean_settings(array $in): array
         }
         $sites[] = $url;
     }
-    $music = is_array($in['music'] ?? null) ? $in['music'] : [];
     return [
         'perDay' => max(1, min(100, (int) ($in['perDay'] ?? 30))),
         'similarDays' => max(0, min(60, (int) ($in['similarDays'] ?? 3))),
@@ -47,14 +45,8 @@ function clean_settings(array $in): array
         'sites' => array_values(array_unique($sites)),
         'wishes' => clean_note($in['wishes'] ?? '', 4000),
         'never' => clean_note($in['never'] ?? '', 4000),
-        'music' => [
-            'on' => ($music['on'] ?? false) === true,
-            'perDay' => max(1, min(SONGS_A_DAY, (int) ($music['perDay'] ?? 3))),
-            'artists' => clean_note($music['artists'] ?? '', 4000),
-            'styles' => clean_note($music['styles'] ?? '', 4000),
-            'fame' => clean_list($music['fame'] ?? [], 10, 40),
-            'avoid' => clean_note($music['avoid'] ?? '', 4000),
-        ],
+        // The music cards have their own actions, see music.php.
+        'music' => settings()['music'],
     ];
 }
 
@@ -99,7 +91,7 @@ function post_days(): array
 
 function with_marks(array $posts): array
 {
-    $marks = read_json('marks.json');
+    $marks = marks();
     $saved = read_json('saved.json');
     return array_map(fn($post) => $post + [
         'mark' => $marks[$post['id']] ?? null,
@@ -149,7 +141,7 @@ function logged_end(): ?array
  */
 function feed_page(string $view, string $topic, string $before, string $through, string $older): array
 {
-    $marks = $view === 'unrated' ? read_json('marks.json') : [];
+    $marks = $view === 'unrated' ? marks() : [];
     ['end' => $end, 'place' => $place] = reading();
     $newest = $end['newest'] ?? '';
     $since = $view === 'unrated' || $older !== '' ? '' : $newest;
@@ -162,6 +154,7 @@ function feed_page(string $view, string $topic, string $before, string $through,
         foreach (read_json("posts/$day.json") as $post) {
             if (($topic === '' || $post['topic'] === $topic)
                 && !isset($marks[$post['id']])
+                && ($view !== 'unrated' || !may_be_forgotten($post, $day))
                 && $post['added'] > $since
                 && ($older === '' || $post['added'] <= $older)) {
                 $posts[] = $post;
@@ -204,8 +197,9 @@ function import_posts(array $body): array
     $added = [];
     $duplicates = [];
     $rejected = [];
-    $musicOn = settings()['music']['on'];
-    $songs = count(array_filter(read_json("posts/$day.json"), 'is_song'));
+    $music = settings()['music'];
+    $cards = array_column($music['cards'], null, 'id');
+    $served = array_column(read_json("posts/$day.json"), 'card');
     foreach ($incoming as $i => $item) {
         $item = is_array($item) ? $item : [];
         $url = clean_url($item['url'] ?? '');
@@ -214,8 +208,9 @@ function import_posts(array $body): array
         $video = $song ? youtube_id($url) : '';
         $topic = $song ? SONG_TOPIC : clean_text($item['topic'] ?? '', 40);
         $reason = match (true) {
-            $song && !$musicOn => 'songs are turned off in Settings',
-            $song && $video === '' => 'a song needs a link to one YouTube video',
+            $song && !$music['on'] => 'jams are turned off in Settings',
+            $song && $video === '' => 'a jam needs a link to one YouTube video',
+            $song && clean_text($item['author'] ?? '', 100) === '' => 'a jam needs its band in "author"',
             $url === '' || $title === '' || $topic === '' => 'url, title and topic are needed',
             default => '',
         };
@@ -232,11 +227,15 @@ function import_posts(array $body): array
             $duplicates[] = $url;
             continue;
         }
-        if ($song && $songs >= SONGS_A_DAY) {
-            $rejected[] = ['number' => $i + 1, 'title' => $title, 'reason' => 'at most ' . SONGS_A_DAY . ' songs a day'];
-            continue;
+        if ($song) {
+            $card = clean_text($item['card'] ?? '', 40);
+            $reason = refuse_jam($cards[$card] ?? null, clean_text($item['author'], 100), in_array($card, $served, true));
+            if ($reason !== '') {
+                $rejected[] = ['number' => $i + 1, 'title' => $title, 'reason' => $reason];
+                continue;
+            }
+            $served[] = $card;
         }
-        $songs += $song ? 1 : 0;
         $shown[$id] = $day;
         $added[] = [
             'id' => $id,
@@ -252,9 +251,16 @@ function import_posts(array $body): array
             'effort' => clean_text($item['effort'] ?? '', 80),
             'why' => clean_text($item['why'] ?? '', 200),
             'added' => gmdate('c'),
-        ] + ($song ? ['kind' => 'music', 'traits' => clean_list($item['traits'] ?? [], 5, 40)] : []);
+        ] + ($song ? [
+            'kind' => 'music',
+            'card' => $card,
+            'from' => clean_text($item['from'] ?? '', 80),
+            'similar' => clean_list($item['similar'] ?? [], 3, 60),
+            'traits' => clean_list($item['traits'] ?? [], 5, 40),
+        ] : []);
     }
     if ($added) {
+        $added = spread_jams($added);
         $topics = read_json('topics.json');
         foreach ($added as $post) {
             $topics[$post['topic']] = ($topics[$post['topic']] ?? 0) + 1;
@@ -264,21 +270,11 @@ function import_posts(array $body): array
         write_json('shown.json', $shown);
         write_json('topics.json', $topics);
     }
+    write_json('marks.json', marks());
     save_site_reports($body['sites'] ?? []);
     $result = ['added' => count($added), 'duplicates' => $duplicates, 'rejected' => $rejected];
     log_event('import', ['added' => count($added), 'duplicates' => count($duplicates), 'rejected' => count($rejected)]);
     return $result;
-}
-
-function is_song(array $post): bool
-{
-    return ($post['kind'] ?? '') === 'music';
-}
-
-/** What the AI needs to know about a song on top of its title, nothing for an article. */
-function song_facts(array $post): array
-{
-    return is_song($post) ? array_intersect_key($post, array_flip(['kind', 'author', 'traits'])) : [];
 }
 
 /** The AI can say how each website went: works, no photos or blocked. */
@@ -309,15 +305,15 @@ function feedback(): array
             $packSites[$pack['name']] = $pack['sites'];
         }
     }
-    $marks = read_json('marks.json');
-    uasort($marks, fn($a, $b) => strcmp($b['at'], $a['at']));
-    $marks = array_values($marks);
+    $music = $settings['music'];
+    unset($settings['music']);
+    $marks = marks();
+    $articles = array_filter($marks, fn($mark) => !is_song($mark));
 
     $recent = [];
     foreach (array_slice(post_days(), 0, 60) as $i => $day) {
         foreach (read_json("posts/$day.json") as $post) {
-            // An artist may not come back for up to 60 days, so songs keep their details.
-            $recent[] = $i < 14 || is_song($post)
+            $recent[] = $i < 14
                 ? ['day' => $day, 'url' => $post['url'], 'title' => $post['title'], 'topic' => $post['topic'], 'subjects' => $post['subjects']] + song_facts($post)
                 : ['day' => $day, 'url' => $post['url']];
         }
@@ -328,8 +324,9 @@ function feedback(): array
         'settings' => $settings,
         'packSites' => $packSites,
         'topics' => (object) read_json('topics.json'),
-        'likes' => array_slice(array_values(array_filter($marks, fn($m) => $m['verdict'] === 'like')), 0, 300),
-        'dislikes' => array_slice(array_values(array_filter($marks, fn($m) => $m['verdict'] === 'dislike')), 0, 300),
+        'likes' => array_slice(marks_with('like', $articles), 0, 300),
+        'dislikes' => array_slice(marks_with('dislike', $articles), 0, 300),
+        'music' => music_feedback($music, array_filter($marks, 'is_song')),
         'saved' => array_map(
             fn($p) => ['title' => $p['title'], 'url' => $p['url'], 'topic' => $p['topic'], 'subjects' => $p['subjects']] + song_facts($p),
             array_slice(array_reverse(array_values(read_json('saved.json'))), 0, 200),
@@ -338,6 +335,12 @@ function feedback(): array
         'siteReports' => (object) read_json('sites.json'),
         'alreadyShown' => array_slice($recent, 0, 2000),
     ];
+}
+
+/** @return array[] */
+function marks_with(string $verdict, array $marks): array
+{
+    return array_values(array_filter($marks, fn($mark) => $mark['verdict'] === $verdict));
 }
 
 /** Opened posts, time away and bottom hits of this and the last month. */

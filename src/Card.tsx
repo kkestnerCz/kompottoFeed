@@ -1,6 +1,7 @@
 import {memo, useEffect, useRef, useState} from 'react'
 import {message, photoUrl, post as send} from './api.ts'
-import type {Mark, Post} from './types.ts'
+import {CardForm} from './Jams.tsx'
+import type {Mark, Music, MusicCard, Post} from './types.ts'
 
 const LIKE_REASONS = [
     'topic',
@@ -24,19 +25,19 @@ const DISLIKE_REASONS = [
     'website',
 ]
 // Only what fits any music, also without a singer or guitars. What is special
-// about one song comes from the AI, in its traits.
-const SONG_REASONS = [
+// about one band comes from the AI, in the traits.
+const BAND_REASONS = [
     'mood',
     'energy',
     'melody',
     'rhythm',
     'sound',
-    'this artist',
+    'this band',
     'this style',
-    'I know it already',
+    'I know them already',
 ]
-const SONG_DISLIKE_REASONS = [
-    ...SONG_REASONS,
+const BAND_DISLIKE_REASONS = [
+    ...BAND_REASONS,
     'too slow',
     'too hectic',
     'too polished',
@@ -47,18 +48,24 @@ const BLANK: Mark = {verdict: '', stars: 0, reasons: [], note: ''}
 
 interface Props {
     post: Post
+    /** The music card this jam is from. Songs from before the cards have none. */
+    taste?: MusicCard
     tint?: number
     playing: boolean
     onChange: (id: string, patch: Partial<Post>) => void
     /** Starts this song, or stops the one that plays when the id is ''. */
     onPlay: (id: string) => void
+    onMusic: (music: Music) => void
 }
 
 export const Card = memo(function Card(props: Props) {
-    const {post, tint, playing, onChange, onPlay} = props
+    const {post, taste, tint, playing, onChange, onPlay, onMusic} = props
     const song = post.kind === 'music'
+    const band = song ? post.author : ''
     const [mark, setMark] = useState<Mark>(post.mark ?? BLANK)
     const [open, setOpen] = useState(false)
+    const [changing, setChanging] = useState(false)
+    const [changed, setChanged] = useState('')
     const [error, setError] = useState('')
     const unsent = useRef<Mark | null>(null)
     const timer = useRef(0)
@@ -145,7 +152,18 @@ export const Card = memo(function Card(props: Props) {
     }
 
     // A band often has a channel of the same name.
-    const facts = [post.author, post.source, post.published, post.effort]
+    const facts = band
+        ? [
+              `Video: ${post.title}`,
+              post.source !== band && post.source,
+              post.published,
+          ]
+        : [post.author, post.source, post.published, post.effort]
+    const about = [
+        post.from && `From ${post.from}`,
+        post.similar?.length && `Similar to ${post.similar.join(', ')}`,
+    ]
+    const tags = taste?.tags ?? []
     const link = {
         href: post.url,
         target: '_blank',
@@ -166,7 +184,7 @@ export const Card = memo(function Card(props: Props) {
                     <Photo post={post} />
                     <button
                         className="play"
-                        aria-label={`Play ${post.title}`}
+                        aria-label={`Play ${nameOf(post)}`}
                         onClick={() => onPlay(post.id)}
                     >
                         <span>Play</span>
@@ -178,19 +196,56 @@ export const Card = memo(function Card(props: Props) {
                 </a>
             )}
             <div className="text">
-                <p className="kicker">{post.topic}</p>
+                <p className="kicker">
+                    {[post.topic, ...tags.slice(0, 4)].join(' · ')}
+                    {tags.length > 4 && ' …'}
+                </p>
                 <h2>
-                    <a {...link}>{post.title}</a>
+                    <a {...link}>{band || post.title}</a>
                 </h2>
                 {post.summary && <p>{post.summary}</p>}
+                {about.some(Boolean) && (
+                    <p>{about.filter(Boolean).join(' · ')}</p>
+                )}
                 <p className="meta">
                     {[...new Set(facts)].filter(Boolean).join(' · ')}
                 </p>
                 {post.why && <p className="meta">Picked because: {post.why}</p>}
                 {song && (
-                    <a {...link} className="button quiet">
-                        Open on YouTube
-                    </a>
+                    <div className="links">
+                        <a {...link} className="button quiet">
+                            Open on YouTube
+                        </a>
+                        {taste && (
+                            <button
+                                className="quiet"
+                                aria-expanded={changing}
+                                onClick={() => {
+                                    setChanged('')
+                                    setChanging(!changing)
+                                }}
+                            >
+                                Change this card
+                            </button>
+                        )}
+                    </div>
+                )}
+                {changed && (
+                    <p role="status" className="good">
+                        {changed}
+                    </p>
+                )}
+                {taste && changing && (
+                    <CardForm
+                        card={taste}
+                        canRemove
+                        onCancel={() => setChanging(false)}
+                        onDone={(music, note) => {
+                            onMusic(music)
+                            setChanging(false)
+                            setChanged(note)
+                        }}
+                    />
                 )}
                 <div className="actions">
                     <button
@@ -246,6 +301,10 @@ export const Card = memo(function Card(props: Props) {
     )
 })
 
+/** A jam is about the band, the title is only its video. */
+const nameOf = ({author, title}: Post) =>
+    author ? `${author}: ${title}` : title
+
 function summary({stars, reasons, note}: Mark) {
     const parts = [stars ? '★'.repeat(stars) : '', ...reasons, note]
     return parts.filter(Boolean).join(' · ') || 'Say why'
@@ -260,7 +319,7 @@ function Player({post}: {post: Post}) {
     return (
         <iframe
             className="player"
-            title={post.title}
+            title={nameOf(post)}
             src={`https://www.youtube.com/embed/${video}?autoplay=1&playsinline=1&rel=0`}
             referrerPolicy="strict-origin-when-cross-origin"
             allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
@@ -295,14 +354,27 @@ function Photo({post}: {post: Post}) {
 function questions({kind}: Post, like: boolean) {
     if (kind === 'music')
         return like
-            ? {common: SONG_REASONS, example: 'Same mood, but a smaller band…'}
+            ? {
+                  question: 'What do you like about this band?',
+                  common: BAND_REASONS,
+                  example: 'Same mood, but a smaller band…',
+              }
             : {
-                  common: SONG_DISLIKE_REASONS,
+                  question: 'Why not this band?',
+                  common: BAND_DISLIKE_REASONS,
                   example: 'I would rather hear…',
               }
     return like
-        ? {common: LIKE_REASONS, example: 'Same, but about a different car…'}
-        : {common: DISLIKE_REASONS, example: 'I would rather see…'}
+        ? {
+              question: 'What do you like?',
+              common: LIKE_REASONS,
+              example: 'Same, but about a different car…',
+          }
+        : {
+              question: 'Why not?',
+              common: DISLIKE_REASONS,
+              example: 'I would rather see…',
+          }
 }
 
 function Why(props: {
@@ -313,7 +385,7 @@ function Why(props: {
 }) {
     const {post, mark, onChange, onClose} = props
     const like = mark.verdict === 'like'
-    const {common, example} = questions(post, like)
+    const {question, common, example} = questions(post, like)
     // A reason that was renamed since can still be unticked.
     const reasons = new Set([
         ...(post.traits ?? []),
@@ -346,9 +418,7 @@ function Why(props: {
                 </div>
             )}
             <fieldset>
-                <legend>
-                    {like ? 'What do you like?' : 'Why not?'} (optional)
-                </legend>
+                <legend>{question} (optional)</legend>
                 {[...reasons].map((reason) => (
                     <label key={reason}>
                         <input

@@ -22,9 +22,9 @@ Your AI finds real articles by real people. You scroll, like, dislike and say wh
 - Once you reach the end, those posts don't come back. The feed shows only what is new, older posts are one tap away.
 - Pick one of 13 themes in Settings, from the classic warm paper to neon signs. It is saved for you, so every device shows the same one.
 - Night mode follows your phone or computer, or you switch it on or off in Settings. Every theme has one.
-- **Jams:** turn on songs in Settings, say what you like, and your AI brings a few from YouTube every day. Your browser loads nothing from YouTube until you tap Play, and "too polished" or "dusty drum machine" steer the next ones.
+- **Jams:** discover new bands. Fill in up to 10 music cards, such as "old country, 70s" on one and "techno" on another. Every card is its own taste and brings one band a day with a video from YouTube. Your like or dislike teaches only that card. Your browser loads nothing from YouTube until you tap Play.
 
-  ![Two songs with a Play button on their pictures, one liked and one disliked with reasons such as "dusty drum machine" and "too slow", next to the Jams part of Settings](docs/images/jams.jpg)
+  ![An empty music card, a card filled in with tags and bands, and two jams from different cards, one liked and one disliked with reasons such as "dusty drum machine" and "too slow"](docs/images/jams.jpg)
 
 - Choose ready-made groups of websites, add your own, and say what you never want to see.
 - No database. Everything is in plain JSON files on your hosting, behind your password.
@@ -66,4 +66,4 @@ MIT
 
 The fonts of the themes are under the SIL Open Font License, the build puts their licenses into `font-licenses.txt`.
 
-The photos in the example pictures are free to use (CC0): [Ford Capri](https://commons.wikimedia.org/wiki/File:Ford_Capri_Mk_III_(18589628329).jpg) by Rob Mitchell, [workshop model](https://www.rawpixel.com/image/8057827/luthiers-workshop-model) from The Met, [garden](https://stocksnap.io/photo/vegetable-garden-LGNABNUOFF) by Matt Bango, [circuit board](https://stocksnap.io/photo/computer-board-CGZ3XDOZHV) by Lenharth Systems, [cottages](https://www.flickr.com/photos/89918055@N05/52388747751) by John K Thorne, and [plane](https://www.rawpixel.com/image/3303918/free-photo-image-apparel-cc0-clothing), [shutters](https://www.rawpixel.com/image/6038632/old-wooden-window-free-public-domain-cc0-photo) and [jam](https://www.rawpixel.com/image/5923151/photo-image-public-domain-fruit-food) from rawpixel. The songs and bands in them are made up, and their pictures, the cassette and the desert road, were drawn for this project.
+The photos in the example pictures are free to use (CC0): [Ford Capri](https://commons.wikimedia.org/wiki/File:Ford_Capri_Mk_III_(18589628329).jpg) by Rob Mitchell, [workshop model](https://www.rawpixel.com/image/8057827/luthiers-workshop-model) from The Met, [garden](https://stocksnap.io/photo/vegetable-garden-LGNABNUOFF) by Matt Bango, [circuit board](https://stocksnap.io/photo/computer-board-CGZ3XDOZHV) by Lenharth Systems, [cottages](https://www.flickr.com/photos/89918055@N05/52388747751) by John K Thorne, and [plane](https://www.rawpixel.com/image/3303918/free-photo-image-apparel-cc0-clothing), [shutters](https://www.rawpixel.com/image/6038632/old-wooden-window-free-public-domain-cc0-photo) and [jam](https://www.rawpixel.com/image/5923151/photo-image-public-domain-fruit-food) from rawpixel. The bands and songs in them are made up, and their pictures, the cassette and the desert road, were drawn for this project.
