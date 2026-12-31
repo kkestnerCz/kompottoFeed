@@ -1,7 +1,7 @@
 import {useEffect, useState} from 'react'
 import type {ChangeEvent, FormEvent} from 'react'
 import {get, message, post} from './api.ts'
-import {readTheme, saveTheme} from './theme.ts'
+import {LOOKS, readLook, readTheme, saveLook, saveTheme} from './theme.ts'
 import type {Theme} from './theme.ts'
 import type {ImportResult, Pack, Settings, SiteReport} from './types.ts'
 
@@ -90,6 +90,7 @@ export function SettingsView({onClose, onLogout}: Props) {
                 <h1>Settings</h1>
                 <button onClick={onClose}>Back to the feed</button>
             </div>
+            <LookPicker />
             <NightMode />
             {settings && (
                 <form onSubmit={save}>
@@ -182,6 +183,32 @@ export function SettingsView({onClose, onLogout}: Props) {
     )
 }
 
+function LookPicker() {
+    const [look, setLook] = useState(readLook)
+    return (
+        <section>
+            <h2>
+                <label htmlFor="look">Theme</label>
+            </h2>
+            <select
+                id="look"
+                aria-describedby="look-hint"
+                value={look.id}
+                onChange={(e) => setLook(saveLook(e.target.value))}
+            >
+                {LOOKS.map((l) => (
+                    <option key={l.id} value={l.id}>
+                        {l.name}
+                    </option>
+                ))}
+            </select>
+            <p id="look-hint" className="meta">
+                {look.hint}
+            </p>
+        </section>
+    )
+}
+
 function NightMode() {
     const [theme, setTheme] = useState(readTheme)
     return (
@@ -203,7 +230,7 @@ function NightMode() {
             </div>
             <p className="meta">
                 Auto follows your phone or computer. Each device keeps its own
-                choice.
+                theme and night mode.
             </p>
         </section>
     )

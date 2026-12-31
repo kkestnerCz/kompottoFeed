@@ -156,7 +156,11 @@ export const Card = memo(function Card({post, onChange}: Props) {
                     >
                         Dislike
                     </button>
-                    <button aria-pressed={post.saved} onClick={toggleSave}>
+                    <button
+                        className="save"
+                        aria-pressed={post.saved}
+                        onClick={toggleSave}
+                    >
                         {post.saved ? 'Saved' : 'Save'}
                     </button>
                 </div>

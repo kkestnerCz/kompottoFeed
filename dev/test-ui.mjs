@@ -224,10 +224,9 @@ assert.ok(
     'no sideways scrolling',
 )
 
-const isNight = () =>
-    page
-        .evaluate(() => getComputedStyle(document.body).backgroundColor)
-        .then((color) => color === 'rgb(27, 22, 21)')
+const background = () =>
+    page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+const isNight = async () => (await background()) === 'rgb(27, 22, 21)'
 const nightMode = (name) =>
     page
         .getByRole('group', {name: 'Night mode'})
@@ -241,12 +240,15 @@ await page.emulateMedia({colorScheme: 'light'})
 await nightMode('On').click()
 assert.equal(await isNight(), true, 'On wins over a light device')
 // Without the app's script this is how the page looks in the first moment.
-await page.route('**/assets/*.js', (route) =>
-    route.fulfill({contentType: 'text/javascript', body: ''}),
-)
-await page.reload()
+const reloadWithoutScript = async () => {
+    await page.route('**/assets/*.js', (route) =>
+        route.fulfill({contentType: 'text/javascript', body: ''}),
+    )
+    await page.reload()
+    await page.unroute('**/assets/*.js')
+}
+await reloadWithoutScript()
 assert.equal(await isNight(), true, 'no light flash while opening')
-await page.unroute('**/assets/*.js')
 await page.reload()
 await card(0).waitFor()
 await page.screenshot({path: 'local/shots/phone-night.png'})
@@ -255,6 +257,36 @@ await nightMode('On').and(page.locator('[aria-pressed=true]')).waitFor()
 await nightMode('Auto').click()
 assert.equal(await isNight(), false, 'Auto again')
 step('night mode follows the device or the choice in Settings')
+
+const theme = page.getByLabel('Theme', {exact: true})
+const classic = await background()
+assert.equal(await theme.inputValue(), 'classic', 'Classic is the default')
+for (const name of await theme.locator('option').allInnerTexts()) {
+    await theme.selectOption(name)
+    if (name !== 'Classic') assert.notEqual(await background(), classic, name)
+    assert.ok(
+        await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        `no sideways scrolling in ${name}`,
+    )
+}
+await theme.selectOption('Neon')
+await nightMode('On').click()
+assert.equal(await background(), 'rgb(0, 0, 0)', 'a theme has its own night')
+await reloadWithoutScript()
+assert.equal(await background(), 'rgb(0, 0, 0)', 'no Classic flash')
+await page.reload()
+await card(0).getByRole('button', {name: 'Like', exact: true}).waitFor()
+await page.screenshot({path: 'local/shots/phone-theme.png'})
+// A theme that a later version doesn't have any more.
+await page.evaluate(() => localStorage.setItem('kompotto-look', 'gone'))
+await page.reload()
+await page.getByRole('button', {name: 'Settings'}).click()
+assert.equal(await theme.inputValue(), 'classic', 'an unknown theme is Classic')
+await nightMode('Auto').click()
+assert.equal(await background(), classic)
+step('themes work by day and night and survive a reload')
 
 await page.setViewportSize({width: 820, height: 1180})
 await page.getByRole('button', {name: 'Back to the feed'}).click()

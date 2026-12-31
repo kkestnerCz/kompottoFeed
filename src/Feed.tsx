@@ -217,6 +217,7 @@ export function Feed({onSettings, onLogout}: Props) {
                         {VIEWS.map((v) => (
                             <button
                                 key={v.id}
+                                className={`to-${v.id}`}
                                 aria-pressed={view === v.id}
                                 onClick={() => setView(v.id)}
                             >

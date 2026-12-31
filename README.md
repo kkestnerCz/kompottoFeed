@@ -20,7 +20,8 @@ Your AI finds real articles by real people. You scroll, like, dislike and say wh
 - Like with 1 to 5 stars, or dislike, both with reasons and a note such as "same, but about a different car".
 - Save things **in the jar**, pick a mood (topics come from your own posts), and continue where you stopped.
 - Once you reach the end, those posts don't come back. The feed shows only what is new, older posts are one tap away.
-- Night mode follows your phone or computer, or you switch it on or off in Settings.
+- Pick a theme in Settings, from the classic warm paper to big photos or a compact list.
+- Night mode follows your phone or computer, or you switch it on or off in Settings. Every theme has one.
 - Choose ready-made groups of websites, add your own, and say what you never want to see.
 - No database. Everything is in plain JSON files on your hosting, behind your password.
 
