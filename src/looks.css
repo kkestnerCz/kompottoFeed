@@ -680,7 +680,7 @@
     @media (min-width: 700px) {
         & article:first-child {
             grid-column: 1 / -1;
-            & .photo {
+            &:not(.song) .photo {
                 aspect-ratio: 2;
             }
             & h2 {
