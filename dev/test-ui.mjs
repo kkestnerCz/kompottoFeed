@@ -108,8 +108,9 @@ const scrollToBottom = async () => {
         let i = 0;
         i < 40 &&
         !(
-            (await page.getByText("That's the bottom").count()) &&
-            (await atBottom())
+            (await page
+                .getByText(/That's (the bottom|everything new)/)
+                .count()) && (await atBottom())
         );
         i++
     ) {
@@ -166,6 +167,24 @@ assert.equal(await page.locator('article').count(), 5)
 await page.screenshot({path: 'local/shots/phone-new-since.png'})
 step('the next batch shows only the new posts')
 
+await card(3).evaluate((e) => e.scrollIntoView())
+await page.waitForTimeout(2500)
+await send(samplePosts(4, 'late'))
+await page.reload()
+await page.getByText('4 new').waitFor()
+await page.getByRole('button', {name: 'Continue where I stopped'}).click()
+await scrollToBottom()
+await page.waitForLoadState('networkidle')
+await page.reload()
+await card(0).waitFor()
+assert.deepEqual(await page.locator('article h2').allInnerTexts(), [
+    'late number 1',
+    'late number 2',
+    'late number 3',
+    'late number 4',
+])
+step('posts that Continue jumped over are still new')
+
 await page.getByRole('button', {name: 'Garden'}).click()
 await page.waitForFunction(
     () =>
@@ -181,7 +200,7 @@ await page.waitForFunction(
 step('moods and saved posts')
 await page.getByRole('link', {name: 'Kompotto'}).click()
 await page.waitForFunction(
-    () => document.querySelectorAll('article').length === 5,
+    () => document.querySelectorAll('article').length === 4,
 )
 await page.getByRole('button', {name: 'Feed', pressed: true}).waitFor()
 step('the name leads to the feed')

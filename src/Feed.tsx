@@ -32,6 +32,9 @@ export function Feed({onSettings, onLogout}: Props) {
     const [target, setTarget] = useState('')
     const [visit, setVisit] = useState(0)
     const request = useRef(0)
+    const loaded = useRef(0)
+    // The card Continue jumped to. The posts above it were not seen.
+    const resumedAt = useRef('')
     const end = useRef<HTMLDivElement>(null)
     const bottomLogged = useRef(false)
 
@@ -48,6 +51,7 @@ export function Feed({onSettings, onLogout}: Props) {
                     older: upTo,
                 })
                 if (mine !== request.current) return
+                loaded.current = mine
                 setTopics(page.topics)
                 if (before || upTo) {
                     setPosts((old) => [...old, ...page.posts])
@@ -70,6 +74,7 @@ export function Feed({onSettings, onLogout}: Props) {
 
     useEffect(() => {
         bottomLogged.current = false
+        resumedAt.current = ''
         window.scrollTo(0, 0)
         // Loading is the point of this effect: the list follows the filters.
         // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -110,8 +115,13 @@ export function Feed({onSettings, onLogout}: Props) {
         if (!mark || state !== 'ready' || next || !posts.length) return
         const watcher = new IntersectionObserver(([entry]) => {
             if (!entry.isIntersecting || bottomLogged.current) return
+            // Right after a switch the posts still belong to the last list.
+            if (loaded.current !== request.current) return
             bottomLogged.current = true
-            const newest = posts.reduce((a, b) => (b.added > a.added ? b : a))
+            const from = posts.findIndex((p) => p.id === resumedAt.current)
+            const newest = posts
+                .slice(Math.max(from, 0))
+                .reduce((a, b) => (b.added > a.added ? b : a))
             post('event', {
                 type: 'bottom',
                 view,
@@ -172,6 +182,7 @@ export function Feed({onSettings, onLogout}: Props) {
         if (!place) return
         if (!posts.some((p) => p.id === place.id))
             await load('', place.added.slice(0, 10))
+        resumedAt.current = place.id
         setPlace(null)
         setTarget(place.id)
     }
