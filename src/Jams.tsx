@@ -166,7 +166,7 @@ export function CardForm(props: {
                     aria-describedby={`${id}hint`}
                     autoComplete="off"
                     enterKeyHint="done"
-                    maxLength={TAG_LENGTH}
+                    maxLength={1000}
                     disabled={taste.tags.length >= MAX_TAGS}
                     value={tag}
                     onChange={(e) => type(e.target.value)}

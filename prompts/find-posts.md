@@ -64,7 +64,7 @@ A jam is one band with one YouTube video as a taste of it. The person wants to d
 
 **A band they don't know**
 
-- The goal is a band this person most likely doesn't know yet. Ask yourself who a fan of `goodBands` would be happy to be told about. Only when `fame` has "big hits", well-known bands are fine.
+- The goal is a band this person most likely doesn't know yet. Ask yourself who a fan of `goodBands` would be happy to be told about. When `fame` has "big hits" or "well-known bands", well-known ones are fine too.
 - `shown` has the bands this card brought in the last months. Bring none of them, also not with another video. A band that isn't in the list any more may come again with another video.
 - Not the same band on two cards on one day.
 
@@ -72,7 +72,7 @@ A jam is one band with one YouTube video as a taste of it. The person wants to d
 
 - `likes` and `dislikes` of a card are about that band on that card. `traits` are what you wrote about the band. When one of them is also in `reasons`, it is why the person liked or disliked it.
 - "this band" and "this style" are about exactly that. "too slow" or "too polished" is about the sound, not about the band. "I know them already" means: the right direction, but bring somebody less known.
-- A jam in `saved` is a weak like for the card in its `card`.
+- A jam in `saved` is a weak like for the card in its `card`. Saved or opened jams (topic "Jams") say something only about jams, never about articles.
 - `music.beforeCards` has songs from before there were cards. Nobody knows which card they belong to. Take them as a weak hint, and only where they clearly fit a card.
 
 **Where to find them**
