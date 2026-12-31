@@ -53,10 +53,10 @@ function set_mark(array $body): array
         $mark = [
             'verdict' => $verdict,
             'stars' => $verdict === 'like' ? max(0, min(5, (int) ($body['stars'] ?? 0))) : 0,
-            'reasons' => clean_list($body['reasons'] ?? [], 12, 40),
+            'reasons' => clean_list($body['reasons'] ?? [], 24, 40),
             'note' => clean_note($body['note'] ?? '', 500),
             'at' => gmdate('c'),
-        ] + array_intersect_key($post, array_flip(['title', 'url', 'topic', 'subjects', 'author', 'source']));
+        ] + array_intersect_key($post, array_flip(['kind', 'title', 'url', 'topic', 'subjects', 'traits', 'author', 'source']));
         $marks[$post['id']] = $mark;
     }
     write_json('marks.json', $marks);

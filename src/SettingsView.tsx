@@ -3,7 +3,7 @@ import type {ChangeEvent, FormEvent} from 'react'
 import {get, message, post} from './api.ts'
 import {LOOKS, readLook, readTheme, saveTheme, showLook} from './theme.ts'
 import type {Theme} from './theme.ts'
-import type {ImportResult, Pack, Settings, SiteReport} from './types.ts'
+import type {ImportResult, Music, Pack, Settings, SiteReport} from './types.ts'
 
 interface Props {
     onClose: () => void
@@ -16,6 +16,13 @@ const THEMES: {id: Theme; name: string}[] = [
     {id: 'auto', name: 'Auto'},
     {id: 'dark', name: 'On'},
     {id: 'light', name: 'Off'},
+]
+
+const FAME = [
+    'big hits',
+    'well-known bands',
+    'small bands',
+    'garage and home recordings',
 ]
 
 export function SettingsView({onClose, onLogout}: Props) {
@@ -65,24 +72,6 @@ export function SettingsView({onClose, onLogout}: Props) {
 
     const set = (patch: Partial<Settings>) =>
         setSettings((old) => old && {...old, ...patch})
-
-    const number = (
-        key: 'perDay' | 'similarDays' | 'surprises',
-        label: string,
-        max: number,
-    ) => (
-        <label className="line">
-            {label}
-            <input
-                type="number"
-                inputMode="numeric"
-                min={key === 'perDay' ? 1 : 0}
-                max={max}
-                value={settings![key]}
-                onChange={(e) => set({[key]: Number(e.target.value)})}
-            />
-        </label>
-    )
 
     return (
         <main className="narrow settings">
@@ -158,17 +147,33 @@ export function SettingsView({onClose, onLogout}: Props) {
                         </details>
                     )}
                     <h2>How much</h2>
-                    {number('perDay', 'New posts a day', 100)}
-                    {number(
-                        'similarDays',
-                        'Days before a very similar post',
-                        60,
-                    )}
-                    {number(
-                        'surprises',
-                        'Surprises outside my taste, in %',
-                        100,
-                    )}
+                    <NumberLine
+                        label="New posts a day"
+                        min={1}
+                        max={100}
+                        value={settings.perDay}
+                        onChange={(perDay) => set({perDay})}
+                    />
+                    <NumberLine
+                        label="Days before a very similar post"
+                        min={0}
+                        max={60}
+                        value={settings.similarDays}
+                        onChange={(similarDays) => set({similarDays})}
+                    />
+                    <NumberLine
+                        label="Surprises outside my taste, in %"
+                        min={0}
+                        max={100}
+                        value={settings.surprises}
+                        onChange={(surprises) => set({surprises})}
+                    />
+                    <Jams
+                        music={settings.music}
+                        onChange={(patch) =>
+                            set({music: {...settings.music, ...patch}})
+                        }
+                    />
                     <button className="main">Save settings</button>
                 </form>
             )}
@@ -180,6 +185,115 @@ export function SettingsView({onClose, onLogout}: Props) {
             <Import />
             <Access onLogout={onLogout} />
         </main>
+    )
+}
+
+function NumberLine(props: {
+    label: string
+    min: number
+    max: number
+    value: number
+    onChange: (value: number) => void
+}) {
+    const {label, min, max, value, onChange} = props
+    return (
+        <label className="line">
+            {label}
+            <input
+                type="number"
+                inputMode="numeric"
+                min={min}
+                max={max}
+                value={value}
+                onChange={(e) => onChange(Number(e.target.value))}
+            />
+        </label>
+    )
+}
+
+/** Songs. Whoever leaves them off sees one checkbox and nothing else. */
+function Jams(props: {
+    music: Music
+    onChange: (patch: Partial<Music>) => void
+}) {
+    const {music, onChange} = props
+    return (
+        <section>
+            <h2>Jams</h2>
+            <fieldset>
+                <label>
+                    <input
+                        type="checkbox"
+                        checked={music.on}
+                        onChange={(e) => onChange({on: e.target.checked})}
+                    />
+                    Bring me songs too
+                </label>
+            </fieldset>
+            <p className="meta">
+                A few songs a day from YouTube, on top of the other posts.
+            </p>
+            {music.on && (
+                <>
+                    <p>
+                        What do you like? Every answer is optional, and you can
+                        change it any time.
+                    </p>
+                    <label htmlFor="artists">Bands and artists I like</label>
+                    <textarea
+                        id="artists"
+                        rows={3}
+                        placeholder="A few names are enough…"
+                        value={music.artists}
+                        onChange={(e) => onChange({artists: e.target.value})}
+                    />
+                    <label htmlFor="styles">Genres and years</label>
+                    <textarea
+                        id="styles"
+                        rows={3}
+                        placeholder="80s hits, lo-fi garage, old country…"
+                        value={music.styles}
+                        onChange={(e) => onChange({styles: e.target.value})}
+                    />
+                    <fieldset>
+                        <legend>How famous</legend>
+                        {FAME.map((level) => (
+                            <label key={level}>
+                                <input
+                                    type="checkbox"
+                                    checked={music.fame.includes(level)}
+                                    onChange={(e) =>
+                                        onChange({
+                                            fame: e.target.checked
+                                                ? [...music.fame, level]
+                                                : music.fame.filter(
+                                                      (f) => f !== level,
+                                                  ),
+                                        })
+                                    }
+                                />
+                                {level}
+                            </label>
+                        ))}
+                    </fieldset>
+                    <label htmlFor="avoid">Bands and genres to avoid</label>
+                    <textarea
+                        id="avoid"
+                        rows={2}
+                        placeholder="Christmas songs, anything too loud…"
+                        value={music.avoid}
+                        onChange={(e) => onChange({avoid: e.target.value})}
+                    />
+                    <NumberLine
+                        label="Songs a day"
+                        min={1}
+                        max={10}
+                        value={music.perDay}
+                        onChange={(perDay) => onChange({perDay})}
+                    />
+                </>
+            )}
+        </section>
     )
 }
 

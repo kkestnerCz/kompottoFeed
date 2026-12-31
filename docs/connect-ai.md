@@ -28,6 +28,8 @@ claude "Read prompts/find-posts.md and do it"
 
 **If the job can't reach your hosting,** its bot protection may be blocking it. Allow it there, or use one of the other two ways.
 
+**Jams:** with songs turned on in Settings, the job also has to reach `www.youtube.com`. A job you made earlier has its own copy of the prompt, so give it the new text, or no songs will come.
+
 **GitHub pages:** cloud jobs may not be able to open repos they weren't given. GitHub projects can still come through sites that write about them.
 
 ## Is it safe?

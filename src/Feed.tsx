@@ -32,6 +32,8 @@ export function Feed({onSettings, onLogout}: Props) {
     const [older, setOlder] = useState('')
     const [target, setTarget] = useState('')
     const [visit, setVisit] = useState(0)
+    // One song at a time: starting another one takes the player away here.
+    const [playing, setPlaying] = useState('')
     const request = useRef(0)
     const loaded = useRef(0)
     // The card Continue jumped to. The posts above it were not seen.
@@ -80,6 +82,7 @@ export function Feed({onSettings, onLogout}: Props) {
         // Loading is the point of this effect: the list follows the filters.
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setOlder('')
+        setPlaying('')
         load('')
     }, [load, visit])
 
@@ -272,7 +275,9 @@ export function Feed({onSettings, onLogout}: Props) {
                             key={p.id}
                             post={p}
                             tint={tints.get(p.topic)}
+                            playing={playing === p.id}
                             onChange={change}
+                            onPlay={setPlaying}
                         />
                     ))}
                 </div>
@@ -285,7 +290,9 @@ export function Feed({onSettings, onLogout}: Props) {
                                     key={p.id}
                                     post={p}
                                     tint={tints.get(p.topic)}
+                                    playing={playing === p.id}
                                     onChange={change}
+                                    onPlay={setPlaying}
                                 />
                             ))}
                         </div>

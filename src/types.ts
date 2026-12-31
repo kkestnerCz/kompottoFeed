@@ -9,6 +9,9 @@ export interface Mark {
 
 export interface Post {
     id: string
+    /** Only songs have a kind and traits, see docs/format.md. */
+    kind?: 'music'
+    traits?: string[]
     url: string
     title: string
     summary: string
@@ -48,6 +51,15 @@ export interface Page {
     place?: Place | null
 }
 
+export interface Music {
+    on: boolean
+    perDay: number
+    artists: string
+    styles: string
+    fame: string[]
+    avoid: string
+}
+
 export interface Settings {
     perDay: number
     similarDays: number
@@ -56,6 +68,7 @@ export interface Settings {
     sites: string[]
     wishes: string
     never: string
+    music: Music
 }
 
 export interface SiteReport {

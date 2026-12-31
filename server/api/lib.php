@@ -229,6 +229,25 @@ function clean_url(mixed $value): string
     return $url;
 }
 
+/** The id of the video in any normal YouTube link, or '' for everything else. */
+function youtube_id(string $url): string
+{
+    $parts = parse_url($url);
+    $host = preg_replace('/^(www|m)\./', '', strtolower($parts['host'] ?? ''));
+    $path = rtrim($parts['path'] ?? '', '/');
+    parse_str($parts['query'] ?? '', $query);
+    $id = match (true) {
+        $host === 'youtu.be' => substr($path, 1),
+        !in_array($host, ['youtube.com', 'music.youtube.com', 'youtube-nocookie.com'], true) => '',
+        $path === '/watch' => $query['v'] ?? '',
+        default => preg_replace('#^/(shorts|embed)/#', '', $path),
+    };
+    // These two look like an id, but they are players of a list and of a channel.
+    return is_string($id) && preg_match('/^[A-Za-z0-9_-]{11}$/D', $id) && !in_array($id, ['videoseries', 'live_stream'], true)
+        ? $id
+        : '';
+}
+
 /** @return string[] */
 function clean_list(mixed $value, int $maxItems, int $maxLength): array
 {
