@@ -1,8 +1,9 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import {ApiError, get, message, post} from './api.ts'
 import {Card} from './Card.tsx'
+import {EmptyCards} from './Jams.tsx'
 import {topicTints} from './theme.ts'
-import type {LastEnd, Page, Place, Post, View} from './types.ts'
+import type {LastEnd, Music, Page, Place, Post, View} from './types.ts'
 
 const VIEWS: {id: View; name: string}[] = [
     {id: 'feed', name: 'Feed'},
@@ -39,6 +40,7 @@ export function Feed({onSettings, onLogout}: Props) {
     const [visit, setVisit] = useState(0)
     // One song at a time: starting another one takes the player away here.
     const [playing, setPlaying] = useState('')
+    const [music, setMusic] = useState<Music | null>(null)
     const request = useRef(0)
     const loaded = useRef(0)
     // The card Continue jumped to. The posts above it were not seen.
@@ -67,6 +69,7 @@ export function Feed({onSettings, onLogout}: Props) {
                     setPosts(page.posts)
                     setPlace(page.place ?? null)
                     setLastEnd(page.end ?? null)
+                    setMusic(page.music)
                 }
                 setNext(page.next)
                 setState('ready')
@@ -155,7 +158,10 @@ export function Feed({onSettings, onLogout}: Props) {
         const store = () => {
             clearTimeout(timer)
             timer = 0
-            if (window.scrollY < 300) return
+            // The empty music cards on top aren't posts, so they don't count.
+            const above =
+                document.querySelector<HTMLElement>('.tastes')?.offsetHeight
+            if (window.scrollY - (above ?? 0) < 300) return
             // A strip still peeking out under the top bar doesn't count.
             const bar = document.querySelector('.top')!
             const edge = bar.getBoundingClientRect().bottom + 80
@@ -224,6 +230,18 @@ export function Feed({onSettings, onLogout}: Props) {
     const cards = posts.slice(0, drawn)
     const seen = older ? cards.filter((p) => p.added <= older) : []
     const unseen = older ? cards.filter((p) => p.added > older) : cards
+    const draw = (p: Post) => (
+        <Card
+            key={p.id}
+            post={p}
+            taste={music?.cards.find((c) => c.id === p.card)}
+            tint={tints.get(p.topic)}
+            playing={playing === p.id}
+            onChange={change}
+            onPlay={setPlaying}
+            onMusic={setMusic}
+        />
+    )
 
     return (
         <>
@@ -275,6 +293,9 @@ export function Feed({onSettings, onLogout}: Props) {
                         </button>
                     </div>
                 )}
+                {music && view === 'feed' && !topic && (
+                    <EmptyCards music={music} onChange={setMusic} />
+                )}
                 {reached && (posts.length > 0 || state === 'ready') && (
                     <p className="note">
                         You reached the end on {when(reached.at)}.{' '}
@@ -283,33 +304,11 @@ export function Feed({onSettings, onLogout}: Props) {
                             : 'Nothing new here since then.'}
                     </p>
                 )}
-                <div className="cards">
-                    {unseen.map((p) => (
-                        <Card
-                            key={p.id}
-                            post={p}
-                            tint={tints.get(p.topic)}
-                            playing={playing === p.id}
-                            onChange={change}
-                            onPlay={setPlaying}
-                        />
-                    ))}
-                </div>
+                <div className="cards">{unseen.map(draw)}</div>
                 {seen.length > 0 && (
                     <>
                         <h2 className="note">Posts you have already seen</h2>
-                        <div className="cards">
-                            {seen.map((p) => (
-                                <Card
-                                    key={p.id}
-                                    post={p}
-                                    tint={tints.get(p.topic)}
-                                    playing={playing === p.id}
-                                    onChange={change}
-                                    onPlay={setPlaying}
-                                />
-                            ))}
-                        </div>
+                        <div className="cards">{seen.map(draw)}</div>
                     </>
                 )}
                 <div ref={end} className="end" role="status">

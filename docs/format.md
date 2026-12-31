@@ -8,17 +8,41 @@ Two files connect the app and the AI. Any tool that can read and write them work
 
 | Field | What it is |
 | --- | --- |
-| `settings` | posts a day, days between similar posts, % of surprises, `wishes`, `never`, own `sites`, `music` |
-| `settings.music` | `on`, `perDay` (1 to 10), `artists`, `styles`, `fame` (a list, such as `"small bands"`), `avoid` |
+| `settings` | posts a day, days between similar posts, % of surprises, `wishes`, `never`, own `sites` |
 | `packSites` | websites from the ready-made groups the person chose |
-| `likes`, `dislikes` | newest first: post, `stars` (0 = not given), `reasons`, `note` |
+| `likes`, `dislikes` | of articles, newest first: post, `stars` (0 = not given), `reasons`, `note` |
+| `music` | the music cards, see below |
 | `saved` | posts kept in the jar |
 | `activity.opened` | opened posts and how many seconds the person was away |
 | `activity.bottom` | when the person reached the very end, and after how many posts |
 | `siteReports` | how each website went last time |
 | `alreadyShown` | links that were already in the feed |
 
-A song in `likes`, `dislikes`, `saved` and `alreadyShown` has `"kind": "music"`, its artist in `author` and its `traits`. Everything without `kind` is an article.
+A jam in `saved` and `alreadyShown` has `"kind": "music"`, its band in `author`, its `card` and its `traits`. Everything without `kind` is an article.
+
+### Music cards
+
+One card is one taste and brings one jam a day.
+
+| Field | What it is |
+| --- | --- |
+| `music.on` | false: the app takes no jams |
+| `music.cards` | only the cards that are filled in |
+| `music.emptyCards` | how many cards still wait for a taste |
+| `music.beforeCards` | `likes`, `dislikes` and `shown` of songs from before there were cards |
+
+Each card has:
+
+| Field | What it is |
+| --- | --- |
+| `id` | goes into the `card` of its jams |
+| `tags` | the taste, such as `["old country", "70s"]` |
+| `goodBands`, `badBands`, `avoid` | free text, can be empty |
+| `fame` | a list, such as `["small bands"]`. Empty means any |
+| `likes`, `dislikes` | only of the jams this card brought, with the same fields as for articles, plus `author` and `traits` |
+| `shown` | the bands it brought in the last 12 months: `day`, `band`, `url` |
+
+What the person wrote on a card stays until they change it. Likes and dislikes of jams are forgotten after 12 months, and only the newest 100 of each card are kept. The two numbers are in `server/api/music.php`. Those of articles stay.
 
 ## posts.json: the AI tells the app
 
@@ -34,24 +58,31 @@ A song in `likes`, `dislikes`, `saved` and `alreadyShown` has `"kind": "music"`,
 | `photo` | | direct link to a photo from the article |
 | `author`, `source`, `published`, `effort`, `why` | | short texts |
 
-### Songs
+### Jams
 
-With `"kind": "music"` a post is a song. The app takes them only when Jams are on in Settings, and at most 10 a day (UTC).
+With `"kind": "music"` a post is a jam: a band, and one video as a taste of it.
 
 ```json
 {
   "kind": "music",
+  "card": "c1a2b3c4d",
   "url": "https://www.youtube.com/watch?v=xxxxxxxxxxx",
-  "title": "Warm Tape",
   "author": "The Example Tones",
+  "title": "Warm Tape",
+  "from": "Exampleville",
+  "similar": ["Rosa Example"],
   "traits": ["dusty drum machine", "no singer", "recorded at home"]
 }
 ```
 
+- `card` is the id of a music card from feedback.json. `author` is the band and is needed too.
 - `url` has to be one YouTube video: a watch, youtu.be, music.youtube.com, shorts or embed link. The app stores all of them in one form, so the same video never comes twice.
-- `traits` are up to 5 things that are special about this song, up to 40 characters each. The person can tick them as reasons for a like or a dislike.
-- `topic` and `photo` are set by the app: all songs are in "Jams", with the thumbnail of the video.
+- `from` (up to 80 characters) and `similar` (up to 3 bands) are shown under the summary.
+- `traits` are up to 5 things that are special about this band, up to 40 characters each. The person can tick them as reasons for a like or a dislike.
+- `topic` and `photo` are set by the app: all jams are in "Jams", with the thumbnail of the video. The app also spreads them between the other posts of the same file.
 - The other fields are the same as for an article.
+
+The app leaves out a jam, and says why, when Jams are off in Settings, when the card doesn't exist or is empty, when the card already has its jam for today (UTC), and when the band is in its `badBands`.
 
 ### Websites and the answer
 

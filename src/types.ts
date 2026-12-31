@@ -9,8 +9,11 @@ export interface Mark {
 
 export interface Post {
     id: string
-    /** Only songs have a kind and traits, see docs/format.md. */
+    /** Only jams have these, see docs/format.md. */
     kind?: 'music'
+    card?: string
+    from?: string
+    similar?: string[]
     traits?: string[]
     url: string
     title: string
@@ -49,15 +52,22 @@ export interface Page {
     topics: string[]
     end?: LastEnd | null
     place?: Place | null
+    music: Music
+}
+
+/** One taste. With at least one tag it brings one jam a day. */
+export interface MusicCard {
+    id: string
+    tags: string[]
+    goodBands: string
+    badBands: string
+    fame: string[]
+    avoid: string
 }
 
 export interface Music {
     on: boolean
-    perDay: number
-    artists: string
-    styles: string
-    fame: string[]
-    avoid: string
+    cards: MusicCard[]
 }
 
 export interface Settings {

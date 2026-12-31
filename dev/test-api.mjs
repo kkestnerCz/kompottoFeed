@@ -90,6 +90,8 @@ await ok('without a login everything is closed', async () => {
         'save',
         'import',
         'settings',
+        'jams',
+        'card',
         'look',
         'newkey',
         'password',
@@ -107,7 +109,15 @@ await ok('the AI key opens only feedback and import', async () => {
         (await call('feedback', null, {'X-Kompotto-Key': key + 'x'})).status,
         401,
     )
-    for (const action of ['mark', 'settings', 'look', 'newkey', 'password'])
+    for (const action of [
+        'mark',
+        'settings',
+        'jams',
+        'card',
+        'look',
+        'newkey',
+        'password',
+    ])
         assert.equal((await call(action, {}, ai)).status, 403, action)
     assert.equal((await call('feed', null, ai)).status, 401)
     assert.equal(
@@ -171,17 +181,22 @@ await ok(
     },
 )
 const ID = 'Ab_-1234567'
-const song = (id) => ({
+const jam = (id, card, more) => ({
     kind: 'music',
+    card,
     url: `https://www.youtube.com/watch?v=${id}`,
     title: 'Warm Tape',
     author: 'The Example Tones',
+    ...more,
 })
 const dataFolder = () =>
     join(
         dir,
         readdirSync(dir).find((f) => f.startsWith('data-')),
     )
+const readData = (name) => JSON.parse(readFileSync(join(dataFolder(), name)))
+const writeData = (name, value) =>
+    writeFileSync(join(dataFolder(), name), JSON.stringify(value))
 // Posts carry whole seconds, so the next batch has to wait for a new one.
 const nextSecond = () => new Promise((done) => setTimeout(done, 1100))
 let posts
@@ -351,42 +366,181 @@ await ok('the theme is kept for the user, not for the AI', async () => {
     assert.equal((await call('login', {password: PASSWORD})).data.look, 'glass')
     assert.ok(!('look' in (await call('feedback')).data.settings))
 })
-await ok('music is off until the user turns it on', async () => {
-    const {music} = (await call('settings')).data.settings
-    assert.deepEqual(music, {
-        on: false,
-        perDay: 3,
-        artists: '',
-        styles: '',
-        fame: [],
-        avoid: '',
-    })
-    const r = (await call('import', {posts: [song(ID)]}, ai)).data
-    assert.equal(r.added, 0)
-    assert.match(r.rejected[0].reason, /turned off/)
-    const saved = await call('settings', {
-        music: {
-            on: true,
-            perDay: 50,
-            styles: '80s hits\nlo-fi garage',
-            fame: ['small bands', 7, ''],
-        },
-    })
-    assert.deepEqual(saved.data.settings.music, {
-        on: true,
-        perDay: 10,
-        artists: '',
-        styles: '80s hits\nlo-fi garage',
-        fame: ['small bands', '7'],
-        avoid: '',
-    })
-    // Settings saved before there was music.
-    writeFileSync(join(dataFolder(), 'settings.json'), '{"perDay": 12}')
-    const old = (await call('settings')).data.settings
-    assert.deepEqual([old.perDay, old.music.on], [12, false])
-    await call('settings', saved.data.settings)
+const musicNow = async () => (await call('settings')).data.settings.music
+const feedbackNow = async () => (await call('feedback', null, ai)).data
+const send = async (...posts) => (await call('import', {posts}, ai)).data
+const refused = async (post, reason) => {
+    const r = await send(post)
+    assert.deepEqual([r.added, r.rejected.length], [0, 1])
+    assert.match(r.rejected[0].reason, reason)
+}
+/** Pretends that the jams of today came on another day. */
+const moveJamsTo = (day) => {
+    const today = `posts/${new Date().toISOString().slice(0, 10)}.json`
+    const shown = readData('shown.json')
+    const jams = readData(today).filter((p) => p.kind)
+    for (const p of jams) shown[p.id] = day
+    writeData('shown.json', shown)
+    writeData(
+        today,
+        readData(today).filter((p) => !p.kind),
+    )
+    writeData(`posts/${day}.json`, jams)
+}
+const daysAgo = (n) => new Date(Date.now() - n * 24 * 60 * 60 * 1000)
+
+await ok('music is off, with three empty cards', async () => {
+    const {on, cards} = await musicNow()
+    assert.equal(on, false)
+    assert.deepEqual(
+        cards.map((c) => c.tags),
+        [[], [], []],
+    )
+    assert.deepEqual((await musicNow()).cards, cards, 'the ids stay')
+    await refused(jam(ID, cards[0].id), /turned off/)
 })
-await ok('every form of a YouTube link is the same song', async () => {
+await ok('the taste from before the cards becomes a card', async () => {
+    const from = async (music) => {
+        writeData('settings.json', {perDay: 12, music: {on: true, ...music}})
+        const now = await musicNow()
+        assert.deepEqual(await musicNow(), now)
+        assert.equal(now.on, true)
+        assert.ok(now.cards.slice(1).every((c) => !c.tags.length))
+        return now.cards.map(({id, ...card}) => (assert.ok(id), card))
+    }
+    const long = 'songs that somebody recorded alone at night '.repeat(2).trim()
+    const [card, ...empty] = await from({
+        perDay: 4,
+        artists: 'The Example Tones',
+        styles: `80s hits, lo-fi garage\n${long}`,
+        fame: ['small bands'],
+        avoid: 'Christmas songs',
+    })
+    assert.deepEqual(card, {
+        tags: ['80s hits', 'lo-fi garage'],
+        goodBands: `The Example Tones\n${long}`,
+        badBands: '',
+        fame: ['small bands'],
+        avoid: 'Christmas songs',
+    })
+    assert.equal(empty.length, 3)
+    const tagsOf = async (music) => (await from(music)).map((c) => c.tags)
+    assert.deepEqual(
+        await tagsOf({perDay: 1, artists: 'The Example Tones, Rosa Example'}),
+        [['like The Example Tones', 'like Rosa Example']],
+    )
+    assert.deepEqual(await tagsOf({perDay: 2, avoid: 'Christmas songs'}), [
+        ['any style'],
+        [],
+    ])
+    assert.deepEqual(await tagsOf({perDay: 2, styles: '', artists: ''}), [
+        [],
+        [],
+    ])
+    // Settings from before there was music.
+    writeData('settings.json', {perDay: 12})
+    const {perDay, music} = (await call('settings')).data.settings
+    assert.deepEqual([perDay, music.on, music.cards.length], [12, false, 3])
+})
+let country, techno
+await ok('a card is filled in, and only the user changes it', async () => {
+    await call('jams', {on: true, count: 3})
+    const {cards} = await musicNow()
+    ;[country, techno] = cards.map((c) => c.id)
+    const taste = {
+        tags: ['old country', '<b>70s</b>', 'old country', ''],
+        goodBands: 'Rosa Example',
+        badBands: 'The Loud Examples, Sour Plums',
+        fame: ['small bands'],
+        avoid: 'no covers',
+    }
+    const saved = await call('card', {id: country, ...taste})
+    assert.deepEqual(saved.data.music.cards[0], {
+        id: country,
+        ...taste,
+        tags: ['old country', '70s'],
+    })
+    await call('card', {id: techno, tags: ['techno']})
+    assert.equal((await call('card', {id: 'x', tags: ['a']})).status, 404)
+    assert.equal((await call('card', {id: country, tags: []})).status, 400)
+    const before = await musicNow()
+    // Such as from a Settings page that was open all the time.
+    await call('settings', {
+        wishes: 'Ford Capri',
+        music: {on: false, perDay: 1, cards: []},
+    })
+    assert.deepEqual(await musicNow(), before)
+    assert.deepEqual((await call('feed&view=saved')).data.music, before)
+})
+await ok('the number of cards never drops a filled one', async () => {
+    const tags = async (count) => {
+        const r = await call('jams', {count})
+        assert.equal(r.status, 200)
+        return r.data.music.cards.map((c) => c.tags[0] ?? '')
+    }
+    await call('jams', {count: 5})
+    const last = (await musicNow()).cards[4].id
+    await call('card', {id: last, tags: ['polka']})
+    assert.deepEqual(await tags(4), ['old country', 'techno', '', 'polka'])
+    assert.deepEqual(await tags(3), ['old country', 'techno', 'polka'])
+    assert.equal((await call('jams', {count: 2})).status, 400)
+    assert.equal((await tags(99)).length, 10)
+    await call('card', {id: last, remove: true})
+    assert.equal((await musicNow()).cards.length, 9)
+    assert.deepEqual(await tags(3), ['old country', 'techno', ''])
+})
+await ok('every card gets one jam a day, and only a filled one', async () => {
+    const empty = (await musicNow()).cards[2].id
+    await refused(jam(ID), /no music card/)
+    await refused(jam(ID, 'c0000000'), /no music card/)
+    await refused(jam(ID, empty), /empty/)
+    await refused(jam(ID, country, {author: ''}), /needs its band/)
+    await refused(jam(ID, country, {author: 'sour plums'}), /dislikes/)
+    const batch = [
+        jam(ID, country, {
+            from: 'Exampleville',
+            similar: ['Rosa Example', '<i>B</i>', 'C', 'D'],
+            traits: ['no singer', '<b>dusty</b> drums', '', 3, 4, 5, 6],
+            topic: 'Country',
+            photo: 'https://example.com/other.jpg',
+        }),
+        jam('techno-0001', techno),
+        jam('country-002', country),
+        ...samplePosts(4, 'between'),
+    ]
+    const r = await send(...batch)
+    assert.deepEqual([r.added, r.rejected.length], [6, 1])
+    assert.match(r.rejected[0].reason, /already has its jam/)
+    const again = await send(...batch)
+    assert.deepEqual([again.added, again.duplicates.length], [0, 6])
+    const {posts} = (await call('feed')).data
+    assert.deepEqual(
+        posts.slice(0, 6).map((p) => p.card ?? p.title),
+        [
+            'between number 1',
+            country,
+            'between number 2',
+            'between number 3',
+            techno,
+            'between number 4',
+        ],
+        'the jams are spread',
+    )
+    const {url, kind, topic, photo, from, similar, traits} = posts[1]
+    assert.deepEqual(
+        [url, kind, topic, photo, from, similar, traits],
+        [
+            `https://www.youtube.com/watch?v=${ID}`,
+            'music',
+            'Jams',
+            `https://i.ytimg.com/vi/${ID}/hqdefault.jpg`,
+            'Exampleville',
+            ['Rosa Example', 'B', 'C'],
+            ['no singer', 'dusty drums', '3', '4'],
+        ],
+    )
+})
+await ok('every form of a YouTube link is the same video', async () => {
     const forms = [
         `https://www.youtube.com/watch?v=${ID}`,
         `http://youtube.com/watch?list=PL1&v=${ID}&t=42s#x`,
@@ -397,35 +551,10 @@ await ok('every form of a YouTube link is the same song', async () => {
         `https://www.youtube.com/embed/${ID}?autoplay=1`,
         `https://www.youtube-nocookie.com/embed/${ID}`,
     ]
-    const r = (
-        await call(
-            'import',
-            {
-                posts: forms.map((url) => ({
-                    ...song(ID),
-                    url,
-                    topic: 'Country',
-                    photo: 'https://example.com/other.jpg',
-                    traits: ['no singer', '<b>dusty</b> drums', '', 3, 4, 5, 6],
-                })),
-            },
-            ai,
-        )
-    ).data
-    assert.deepEqual([r.added, r.duplicates.length], [1, forms.length - 1])
-    const [post] = (await call('feed&topic=Jams')).data.posts
-    assert.deepEqual(
-        [post.url, post.kind, post.topic, post.photo, post.traits],
-        [
-            forms[0],
-            'music',
-            'Jams',
-            `https://i.ytimg.com/vi/${ID}/hqdefault.jpg`,
-            ['no singer', 'dusty drums', '3', '4'],
-        ],
-    )
+    const r = await send(...forms.map((url) => jam(ID, country, {url})))
+    assert.deepEqual([r.added, r.duplicates.length], [0, forms.length])
 })
-await ok('a song that is not one YouTube video is refused', async () => {
+await ok('a jam that is not one YouTube video is refused', async () => {
     const links = [
         'https://example.com/song',
         `https://youtube.com.example.com/watch?v=${ID}`,
@@ -441,46 +570,180 @@ await ok('a song that is not one YouTube video is refused', async () => {
         'javascript:alert(1)',
         undefined,
     ]
-    const posts = links.map((url) => ({...song(ID), url}))
-    const r = (await call('import', {posts}, ai)).data
+    const r = await send(...links.map((url) => jam(ID, country, {url})))
     assert.deepEqual([r.added, r.rejected.length], [0, links.length])
     for (const x of r.rejected) assert.match(x.reason, /YouTube video/)
 })
-await ok('at most 10 songs a day, other posts still come', async () => {
-    const posts = Array.from({length: 12}, (_, i) => song(`song-${i + 100}xxx`))
-    const r = (
-        await call(
-            'import',
-            {posts: [...posts, ...samplePosts(2, 'extra')]},
-            ai,
-        )
-    ).data
-    assert.deepEqual([r.added, r.rejected.length], [9 + 2, 3])
-    assert.match(r.rejected[0].reason, /at most 10 songs a day/)
-    assert.equal((await call('import', {posts: [posts[11]]}, ai)).data.added, 0)
-})
-await ok('the AI is told that a like is about a song, and why', async () => {
+await ok('a reaction teaches only the card it came from', async () => {
     const {topics, posts} = (await call('feed&topic=Jams')).data
     assert.equal(topics.filter((t) => t === 'Jams').length, 1)
-    const {id} = posts.find((p) => p.url.endsWith(ID))
+    const {id} = posts.find((p) => p.card === country)
     const reasons = Array.from({length: 18}, (_, i) => `reason ${i}`)
     await call('mark', {id, verdict: 'dislike', reasons})
     await call('save', {id, saved: true})
-    const f = (await call('feedback', null, ai)).data
-    assert.equal(f.settings.music.styles, '80s hits\nlo-fi garage')
+    const f = await feedbackNow()
     const facts = {
         kind: 'music',
+        card: country,
         author: 'The Example Tones',
         traits: ['no singer', 'dusty drums', '3', '4'],
     }
-    assert.deepEqual({...f.dislikes[0], ...facts}, f.dislikes[0])
-    assert.equal(f.dislikes[0].reasons.length, 18)
+    const [a, b] = f.music.cards
+    assert.deepEqual([f.music.on, f.music.emptyCards], [true, 1])
+    assert.deepEqual(
+        [a.id, a.tags, a.badBands],
+        [country, ['old country', '70s'], 'The Loud Examples, Sour Plums'],
+    )
+    assert.equal(a.dislikes.length, 1)
+    assert.deepEqual({...a.dislikes[0], ...facts}, a.dislikes[0])
+    assert.equal(a.dislikes[0].reasons.length, 18)
+    assert.deepEqual([b.id, b.likes, b.dislikes], [techno, [], []])
+    assert.deepEqual(
+        a.shown.map((s) => [s.band, s.url]),
+        [['The Example Tones', `https://www.youtube.com/watch?v=${ID}`]],
+    )
+    assert.equal(a.shown[0].day, f.today)
+    // Articles are apart from it.
+    for (const list of [f.likes, f.dislikes])
+        assert.ok(list.every((p) => !('kind' in p) && !('card' in p)))
+    assert.ok(!('music' in f.settings))
     assert.deepEqual({...f.saved[0], ...facts}, f.saved[0])
     const shown = f.alreadyShown.find((p) => p.url.endsWith(ID))
     assert.deepEqual({...shown, ...facts}, shown)
-    for (const list of [f.likes, f.alreadyShown])
-        assert.ok(list.some((p) => !('kind' in p) && !('traits' in p)))
     await call('save', {id, saved: false})
+
+    const month = readdirSync(join(dataFolder(), 'log')).at(-1)
+    const log = readFileSync(join(dataFolder(), 'log', month), 'utf8')
+    const line = log.split('\n').findLast((l) => l.includes('"mark"'))
+    assert.deepEqual({...JSON.parse(line), ...facts}, JSON.parse(line))
+})
+await ok('songs from before the cards still work, as a hint', async () => {
+    const day = daysAgo(3).toISOString().slice(0, 10)
+    const old = {
+        id: '0123456789abcd',
+        kind: 'music',
+        url: 'https://www.youtube.com/watch?v=old-song-01',
+        title: 'Old Jar',
+        author: 'The Old Examples',
+        topic: 'Jams',
+        subjects: [],
+        added: daysAgo(3).toISOString(),
+    }
+    writeData(`posts/${day}.json`, [old])
+    writeData('shown.json', {...readData('shown.json'), [old.id]: day})
+    await call('mark', {id: old.id, verdict: 'like', stars: 5})
+    const {beforeCards, cards} = (await feedbackNow()).music
+    assert.deepEqual(
+        [beforeCards.likes[0].title, beforeCards.shown[0].band],
+        ['Old Jar', 'The Old Examples'],
+    )
+    assert.ok(cards.every((c) => !c.likes.length))
+})
+await ok('reactions to jams are forgotten after 12 months', async () => {
+    const f = await feedbackNow()
+    const thirteen = new Date()
+    thirteen.setUTCMonth(thirteen.getUTCMonth() - 13)
+    const eleven = new Date()
+    eleven.setUTCMonth(eleven.getUTCMonth() - 11)
+    const at = (date) => date.toISOString().slice(0, 19) + '+00:00'
+    const mark = (date, more) => ({
+        verdict: 'dislike',
+        stars: 0,
+        reasons: ['this band'],
+        note: '',
+        at: at(date),
+        url: 'https://example.com/x',
+        topic: 'Jams',
+        subjects: [],
+        ...more,
+    })
+    const marks = readData('marks.json')
+    const about = (title) => ({kind: 'music', card: country, title})
+    writeData('marks.json', {
+        ...marks,
+        aaaaaaaaaaaaa1: mark(thirteen, about('forgotten')),
+        aaaaaaaaaaaaa2: mark(eleven, about('remembered')),
+        aaaaaaaaaaaaa3: mark(thirteen, {title: 'an article', topic: 'Garden'}),
+    })
+    moveJamsTo(at(thirteen).slice(0, 10))
+    const now = await feedbackNow()
+    const [card] = now.music.cards
+    const titles = (list) => list.map((m) => m.title)
+    assert.deepEqual(titles(card.dislikes), ['Warm Tape', 'remembered'])
+    assert.deepEqual(card.tags, ['old country', '70s'], 'the card stays')
+    assert.deepEqual(card.shown, [], 'the band may come again')
+    assert.ok(titles(now.dislikes).includes('an article'))
+    assert.equal(now.dislikes.length, f.dislikes.length + 1)
+
+    // The import deletes them, the same video still can't come back.
+    const r = await send(jam(ID, country), jam('country-003', country))
+    assert.deepEqual([r.added, r.duplicates.length], [1, 1])
+    const kept = readData('marks.json')
+    assert.deepEqual(
+        [1, 2, 3].map((n) => `aaaaaaaaaaaaa${n}` in kept),
+        [false, true, true],
+    )
+})
+await ok('the newest 100 reactions of every card are kept', async () => {
+    const marks = readData('marks.json')
+    const articles = Object.values(marks).filter((m) => !m.kind).length
+    const many = (card, count) =>
+        Array.from({length: count}, (_, i) => [
+            `${card}-${i}`,
+            {
+                ...marks.aaaaaaaaaaaaa2,
+                verdict: 'like',
+                card,
+                title: `${i}`,
+                at: new Date(Date.now() - (i + 1) * 60000)
+                    .toISOString()
+                    .replace(/\..+/, '+00:00'),
+            },
+        ])
+    writeData('marks.json', {
+        ...marks,
+        ...Object.fromEntries([...many(country, 130), ...many(techno, 7)]),
+    })
+    const {id} = (await call('feed&topic=Jams')).data.posts.find(
+        (p) => p.card === country,
+    )
+    await call('mark', {id, verdict: 'like'})
+    const kept = Object.values(readData('marks.json'))
+    const of = (card) => kept.filter((m) => m.card === card)
+    assert.deepEqual(
+        [of(country).length, of(techno).length, articles],
+        [100, 7, kept.filter((m) => !m.kind).length],
+    )
+    assert.ok(of(country).some((m) => m.title === 'Warm Tape'))
+    assert.ok(!of(country).some((m) => m.title === '129'))
+    // An old jam may have had such a reaction, so only new ones are asked about.
+    await send(jam('techno-0002', techno))
+    const unrated = (await call('feed&view=unrated&through=2020-01-01')).data
+    assert.deepEqual(
+        unrated.posts.filter((p) => p.kind).map((p) => p.url.slice(-11)),
+        ['techno-0002'],
+    )
+})
+await ok('a removed card takes its reactions along', async () => {
+    await call('card', {id: country, remove: true})
+    const {cards, beforeCards} = (await feedbackNow()).music
+    assert.deepEqual(
+        cards.map((c) => c.id),
+        [techno],
+    )
+    assert.equal(beforeCards.likes.length, 1, 'only the one from before')
+    for (const card of (await musicNow()).cards)
+        await call('card', {id: card.id, remove: true})
+    const left = (await musicNow()).cards
+    assert.deepEqual([left.length, left[0].tags], [1, []])
+    assert.notEqual(left[0].id, techno)
+    // The likes counted below are those of articles.
+    writeData(
+        'marks.json',
+        Object.fromEntries(
+            Object.entries(readData('marks.json')).filter(([, m]) => !m.kind),
+        ),
+    )
 })
 await ok('photos from inside the network are refused', async () => {
     await call(

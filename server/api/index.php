@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/lib.php';
 require __DIR__ . '/posts.php';
+require __DIR__ . '/music.php';
 require __DIR__ . '/photo.php';
 
 ini_set('display_errors', '0');
@@ -45,21 +46,20 @@ function set_mark(array $body): array
     if (!in_array($verdict, ['like', 'dislike', ''], true)) {
         throw new ApiError(400, 'Unknown verdict.');
     }
-    $marks = read_json('marks.json');
+    $marks = marks();
     $mark = null;
-    if ($verdict === '') {
-        unset($marks[$post['id']]);
-    } else {
+    unset($marks[$post['id']]);
+    if ($verdict !== '') {
         $mark = [
             'verdict' => $verdict,
             'stars' => $verdict === 'like' ? max(0, min(5, (int) ($body['stars'] ?? 0))) : 0,
             'reasons' => clean_list($body['reasons'] ?? [], 24, 40),
             'note' => clean_note($body['note'] ?? '', 500),
             'at' => gmdate('c'),
-        ] + array_intersect_key($post, array_flip(['kind', 'title', 'url', 'topic', 'subjects', 'traits', 'author', 'source']));
-        $marks[$post['id']] = $mark;
+        ] + array_intersect_key($post, array_flip(['kind', 'card', 'title', 'url', 'topic', 'subjects', 'traits', 'author', 'source']));
+        $marks = [$post['id'] => $mark] + $marks;
     }
-    write_json('marks.json', $marks);
+    write_json('marks.json', without_forgotten($marks));
     log_event('mark', [
         'id' => $post['id'],
         'title' => $post['title'],
@@ -68,7 +68,7 @@ function set_mark(array $body): array
         'stars' => $mark['stars'] ?? 0,
         'reasons' => $mark['reasons'] ?? [],
         'note' => $mark['note'] ?? '',
-    ]);
+    ] + song_facts($post));
     return ['mark' => $mark];
 }
 
@@ -182,7 +182,7 @@ try {
             'feed' => ($view === 'saved'
                 ? saved_page($topic)
                 : feed_page($view, $topic, $param('before'), $param('through'), $param('older')))
-                + ['topics' => array_keys(read_json('topics.json'))],
+                + ['topics' => array_keys(read_json('topics.json')), 'music' => settings()['music']],
             'settings' => ['settings' => settings(), 'siteReports' => (object) read_json('sites.json')],
             'feedback' => feedback(),
             'photo' => send_photo($param('id')),
@@ -206,6 +206,10 @@ try {
                 write_json('settings.json', $settings);
                 log_event('settings');
                 return ['settings' => $settings];
+            case 'jams':
+                return set_jams($body);
+            case 'card':
+                return set_card($body);
             case 'look':
                 return set_look($body);
             case 'newkey':

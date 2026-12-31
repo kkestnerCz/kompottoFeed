@@ -28,10 +28,10 @@ claude "Read prompts/find-posts.md and do it"
 
 **If the job can't reach your hosting,** its bot protection may be blocking it. Allow it there, or use one of the other two ways.
 
-**Jams:** with songs turned on in Settings, the job also has to reach `www.youtube.com`. A job you made earlier has its own copy of the prompt, so give it the new text, or no songs will come.
+**Jams:** with music cards filled in, the job also has to reach `www.youtube.com`. A job you made earlier has its own copy of the prompt. Give it the new text after an update, or no jams will come.
 
 **GitHub pages:** cloud jobs may not be able to open repos they weren't given. GitHub projects can still come through sites that write about them.
 
 ## Is it safe?
 
-The AI reads strange websites, and a page can try to give it orders. So the key can only read your feedback and add posts, the app accepts only plain text and normal links, and your password is never given to the AI. Your likes, notes and wishes are sent to the AI, so don't write secrets in them.
+The AI reads strange websites, and a page can try to give it orders. So the key can only read your feedback and add posts, the app accepts only plain text and normal links, and your password is never given to the AI. Your likes, notes, wishes and music cards are sent to the AI, so don't write secrets in them.

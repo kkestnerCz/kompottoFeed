@@ -274,10 +274,6 @@
     & :is(.error, .quiet, .why) {
         order: -1;
     }
-    /* Open on YouTube stays under the text. */
-    & a.quiet {
-        order: 0;
-    }
     & .why {
         border: 0;
         padding: 0 0 14px;
@@ -565,7 +561,7 @@
     & .player + .text > * {
         grid-column: 1 / -1;
     }
-    & .text > :is(.actions, .error, .quiet, .why) {
+    & .text > :is(.actions, .error, .quiet, .why, .links, .good, .taste) {
         grid-column: 1 / -1;
     }
     & article :is(.kicker, .meta) {
@@ -831,7 +827,8 @@
     & .player {
         --inset: 1px;
     }
-    & .actions button:not([aria-pressed='true']) {
+    & .actions button:not([aria-pressed='true']),
+    & article .taste button:not(.main) {
         border-color: light-dark(rgb(106 53 168 / 22%), var(--line));
         background: light-dark(rgb(106 53 168 / 8%), var(--field));
     }

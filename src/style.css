@@ -243,7 +243,7 @@ article {
     background: var(--tile);
     color: var(--on-tile);
 }
-/* A song: the same wide picture in every theme, as the player that takes its
+/* A jam: the same wide picture in every theme, as the player that takes its
    place has this shape too. */
 article.song .photo {
     position: relative;
@@ -332,18 +332,32 @@ article .photo .play {
     color: var(--soft);
     text-decoration: underline;
 }
-.why {
+.links {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 20px;
+}
+.why,
+.taste {
     display: grid;
     gap: 10px;
+}
+.why,
+article .taste {
     border-top: 1px solid var(--line);
     padding-top: 10px;
+}
+/* Its buttons must not run into Like and Dislike. */
+article .taste {
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 14px;
 }
 .why fieldset {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     column-gap: 12px;
 }
-/* What is special about a song often takes two lines. */
+/* What is special about a band often takes two lines. */
 .why fieldset label {
     padding-block: 4px;
     line-height: 1.25;
@@ -362,6 +376,68 @@ article .photo .play {
 }
 .stars button.on {
     color: #c98512;
+}
+/* What a music card asks for, see Jams.tsx. */
+.taste {
+    width: 100%;
+}
+.taste p {
+    margin: 0;
+}
+.tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    & button {
+        gap: 8px;
+        border-radius: var(--chip-radius);
+        text-align: left;
+        &::after {
+            content: '×';
+            font-size: 1.3em;
+            line-height: 1;
+        }
+    }
+}
+.add,
+.buttons {
+    display: flex;
+    gap: 8px;
+}
+.add button {
+    flex: none;
+}
+.buttons {
+    flex-wrap: wrap;
+}
+.taste details[open] {
+    display: grid;
+    gap: 10px;
+}
+.taste summary {
+    display: list-item;
+    min-height: 44px;
+    align-content: center;
+    cursor: pointer;
+}
+/* An empty music card in the feed: a place that waits for something. */
+.slot {
+    display: grid;
+    gap: 8px;
+    padding: 14px;
+    border: 2px dashed var(--line);
+    border-radius: var(--card-radius);
+    background: var(--card);
+    & h2 {
+        margin: 0;
+        font-size: 1.35rem;
+    }
+}
+.tastes > .cards {
+    margin-bottom: 24px;
 }
 .end {
     min-height: 40vh;
@@ -404,8 +480,31 @@ article .photo .play {
     gap: 12px;
     width: 100%;
 }
-.line input {
+.line :is(input, select) {
     width: 90px;
+}
+.mycards {
+    display: grid;
+    gap: 14px;
+    width: 100%;
+    margin: 0;
+    padding-left: 1.4em;
+    & .row > p {
+        flex: 1 1 140px;
+        font-weight: 600;
+    }
+    & .taste {
+        margin-top: 10px;
+    }
+}
+.ask {
+    display: grid;
+    gap: 8px;
+    justify-items: start;
+    width: 100%;
+    padding: 12px;
+    border: 2px solid var(--cherry);
+    border-radius: var(--radius);
 }
 
 @media (min-width: 700px) {
