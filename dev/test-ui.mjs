@@ -272,6 +272,10 @@ for (const name of await theme.locator('option').allInnerTexts()) {
     )
 }
 await theme.selectOption('Neon')
+await page.waitForFunction(async () => {
+    const status = await fetch('./api/index.php?do=status')
+    return (await status.json()).look === 'neon'
+})
 await nightMode('On').click()
 assert.equal(await background(), 'rgb(0, 0, 0)', 'a theme has its own night')
 await reloadWithoutScript()
@@ -279,14 +283,31 @@ assert.equal(await background(), 'rgb(0, 0, 0)', 'no Classic flash')
 await page.reload()
 await card(0).getByRole('button', {name: 'Like', exact: true}).waitFor()
 await page.screenshot({path: 'local/shots/phone-theme.png'})
+step('themes work by day and night and survive a reload')
+
+const tablet = await (await browser.newContext()).newPage()
+await tablet.goto(base)
+const lookOf = (p) => p.evaluate(() => document.documentElement.dataset.look)
+assert.equal(await lookOf(tablet), undefined, 'before the login: Classic')
+await tablet.getByLabel('Password').fill(PASSWORD)
+await tablet.getByRole('button', {name: 'Log in'}).click()
+await tablet.locator('article').first().waitFor()
+assert.equal(await lookOf(tablet), 'neon')
 // A theme that a later version doesn't have any more.
-await page.evaluate(() => localStorage.setItem('kompotto-look', 'gone'))
+await tablet.evaluate(() =>
+    fetch('./api/index.php?do=look', {
+        method: 'POST',
+        headers: {'X-Kompotto': '1'},
+        body: JSON.stringify({look: 'gone'}),
+    }),
+)
+await tablet.close()
 await page.reload()
 await page.getByRole('button', {name: 'Settings'}).click()
 assert.equal(await theme.inputValue(), 'classic', 'an unknown theme is Classic')
 await nightMode('Auto').click()
 assert.equal(await background(), classic)
-step('themes work by day and night and survive a reload')
+step('the theme is the same on every device')
 
 await page.setViewportSize({width: 820, height: 1180})
 await page.getByRole('button', {name: 'Back to the feed'}).click()

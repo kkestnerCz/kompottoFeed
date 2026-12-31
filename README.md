@@ -20,7 +20,7 @@ Your AI finds real articles by real people. You scroll, like, dislike and say wh
 - Like with 1 to 5 stars, or dislike, both with reasons and a note such as "same, but about a different car".
 - Save things **in the jar**, pick a mood (topics come from your own posts), and continue where you stopped.
 - Once you reach the end, those posts don't come back. The feed shows only what is new, older posts are one tap away.
-- Pick a theme in Settings, from the classic warm paper to big photos or a compact list.
+- Pick one of 13 themes in Settings, from the classic warm paper to neon signs. It is saved for you, so every device shows the same one.
 - Night mode follows your phone or computer, or you switch it on or off in Settings. Every theme has one.
 - Choose ready-made groups of websites, add your own, and say what you never want to see.
 - No database. Everything is in plain JSON files on your hosting, behind your password.
@@ -59,5 +59,7 @@ For `npm test`, get a browser once with `npx playwright install chromium`.
 ## License
 
 MIT
+
+The fonts of the themes are under the SIL Open Font License, the build puts their licenses into `font-licenses.txt`.
 
 The photos in the example pictures are free to use (CC0): [Ford Capri](https://commons.wikimedia.org/wiki/File:Ford_Capri_Mk_III_(18589628329).jpg) by Rob Mitchell, [workshop model](https://www.rawpixel.com/image/8057827/luthiers-workshop-model) from The Met, [garden](https://stocksnap.io/photo/vegetable-garden-LGNABNUOFF) by Matt Bango, [circuit board](https://stocksnap.io/photo/computer-board-CGZ3XDOZHV) by Lenharth Systems, [cottages](https://www.flickr.com/photos/89918055@N05/52388747751) by John K Thorne, and [plane](https://www.rawpixel.com/image/3303918/free-photo-image-apparel-cc0-clothing), [shutters](https://www.rawpixel.com/image/6038632/old-wooden-window-free-public-domain-cc0-photo) and [jam](https://www.rawpixel.com/image/5923151/photo-image-public-domain-fruit-food) from rawpixel.

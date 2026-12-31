@@ -1,7 +1,7 @@
-import {useEffect, useState} from 'react'
+import {useEffect, useRef, useState} from 'react'
 import type {ChangeEvent, FormEvent} from 'react'
 import {get, message, post} from './api.ts'
-import {LOOKS, readLook, readTheme, saveLook, saveTheme} from './theme.ts'
+import {LOOKS, readLook, readTheme, saveTheme, showLook} from './theme.ts'
 import type {Theme} from './theme.ts'
 import type {ImportResult, Pack, Settings, SiteReport} from './types.ts'
 
@@ -185,6 +185,22 @@ export function SettingsView({onClose, onLogout}: Props) {
 
 function LookPicker() {
     const [look, setLook] = useState(readLook)
+    const [error, setError] = useState('')
+    const queue = useRef(Promise.resolve())
+
+    function pick(id: string) {
+        setLook(showLook(id))
+        // One after another, so an older choice never wins.
+        queue.current = queue.current.then(async () => {
+            try {
+                await post('look', {look: id})
+                setError('')
+            } catch (e) {
+                setError(`Not saved. ${message(e)}`)
+            }
+        })
+    }
+
     return (
         <section>
             <h2>
@@ -194,7 +210,7 @@ function LookPicker() {
                 id="look"
                 aria-describedby="look-hint"
                 value={look.id}
-                onChange={(e) => setLook(saveLook(e.target.value))}
+                onChange={(e) => pick(e.target.value)}
             >
                 {LOOKS.map((l) => (
                     <option key={l.id} value={l.id}>
@@ -203,8 +219,13 @@ function LookPicker() {
                 ))}
             </select>
             <p id="look-hint" className="meta">
-                {look.hint}
+                {look.hint} It is the same on all your devices.
             </p>
+            {error && (
+                <p role="alert" className="error">
+                    {error}
+                </p>
+            )}
         </section>
     )
 }
@@ -230,7 +251,7 @@ function NightMode() {
             </div>
             <p className="meta">
                 Auto follows your phone or computer. Each device keeps its own
-                theme and night mode.
+                choice.
             </p>
         </section>
     )

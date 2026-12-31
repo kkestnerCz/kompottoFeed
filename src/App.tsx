@@ -3,6 +3,7 @@ import {get, message} from './api.ts'
 import {Feed} from './Feed.tsx'
 import {Login} from './Login.tsx'
 import {SettingsView} from './SettingsView.tsx'
+import {showLook} from './theme.ts'
 
 type Screen = 'loading' | 'install' | 'login' | 'feed' | 'settings'
 
@@ -11,16 +12,17 @@ export function App() {
     const [error, setError] = useState('')
 
     useEffect(() => {
-        get<{installed: boolean; loggedIn: boolean}>('status')
-            .then((status) =>
+        get<{installed: boolean; loggedIn: boolean; look?: string}>('status')
+            .then((status) => {
+                if (status.look) showLook(status.look)
                 setScreen(
                     !status.installed
                         ? 'install'
                         : status.loggedIn
                           ? 'feed'
                           : 'login',
-                ),
-            )
+                )
+            })
             .catch((e) => setError(message(e)))
     }, [])
 

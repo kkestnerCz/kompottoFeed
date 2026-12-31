@@ -160,7 +160,8 @@ try {
     }
 
     if ($do === 'status') {
-        answer(['installed' => true, 'loggedIn' => is_logged_in()]);
+        $loggedIn = is_logged_in();
+        answer(['installed' => true, 'loggedIn' => $loggedIn] + ($loggedIn ? ['look' => look()] : []));
     }
     if ($do === 'login' && $isPost) {
         $password = body()['password'] ?? '';
@@ -168,7 +169,7 @@ try {
             check_password(is_string($password) ? $password : '');
             start_login();
         });
-        answer(['loggedIn' => true]);
+        answer(['loggedIn' => true, 'look' => look()]);
     }
     if (!is_logged_in()) {
         throw new ApiError(401, 'Please log in.');
@@ -205,6 +206,8 @@ try {
                 write_json('settings.json', $settings);
                 log_event('settings');
                 return ['settings' => $settings];
+            case 'look':
+                return set_look($body);
             case 'newkey':
                 $key = 'kf_' . bin2hex(random_bytes(24));
                 write_config(['key_hash' => hash('sha256', $key)] + config());

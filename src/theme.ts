@@ -1,6 +1,8 @@
-// The theme and the night mode are kept in this browser, not on the server:
-// they are needed before the login, and the AI has no use for them. index.html
-// sets them on the page before anything is drawn.
+// The night mode is kept in this browser, not on the server: it is needed
+// before the login, and the AI has no use for it. The theme is kept on the
+// server, so it is the same on every device. This browser remembers the last
+// one for the login page. index.html sets both on the page before anything is
+// drawn.
 
 const KEY = 'kompotto-theme'
 const LOOK_KEY = 'kompotto-look'
@@ -21,6 +23,21 @@ export const LOOKS: Look[] = [
         hint: 'Warm paper and cherry red, the look from the start.',
     },
     {
+        id: 'glass',
+        name: 'Glass',
+        hint: 'Frosted panes over the photos. The colours behind them move as you scroll.',
+    },
+    {
+        id: 'pastel',
+        name: 'Pastel',
+        hint: 'Jar labels and cut cloth, with a soft colour for each topic.',
+    },
+    {
+        id: 'neon',
+        name: 'Neon',
+        hint: 'Each topic is a neon sign in its own colour, lit at night.',
+    },
+    {
         id: 'clean',
         name: 'Clean',
         hint: 'White cards, soft shadows and one switch for the lists.',
@@ -28,7 +45,7 @@ export const LOOKS: Look[] = [
     {
         id: 'gallery',
         name: 'Gallery',
-        hint: 'Big photos from edge to edge, icons right under them.',
+        hint: 'Tall photos from edge to edge, icons right under them.',
     },
     {
         id: 'app',
@@ -51,21 +68,6 @@ export const LOOKS: Look[] = [
         hint: 'Big headlines and thin lines, no boxes.',
     },
     {
-        id: 'glass',
-        name: 'Glass',
-        hint: 'See-through cards on a soft blend of colours.',
-    },
-    {
-        id: 'pastel',
-        name: 'Pastel',
-        hint: 'Round cards, each in another soft fruit colour.',
-    },
-    {
-        id: 'neon',
-        name: 'Neon',
-        hint: 'Black and lime. At night the background is fully black.',
-    },
-    {
         id: 'bold',
         name: 'Bold',
         hint: 'Yellow, thick lines and hard shadows.',
@@ -78,7 +80,7 @@ export const LOOKS: Look[] = [
     {
         id: 'plum',
         name: 'Plum',
-        hint: 'Soft plum tones and round buttons, close to Android.',
+        hint: 'Soft plum tones and round letters, close to Android.',
     },
 ]
 
@@ -97,7 +99,8 @@ const findLook = (id?: string) => LOOKS.find((l) => l.id === id) ?? LOOKS[0]
 /** A look that was removed since is drawn as Classic, so it is Classic. */
 export const readLook = () => findLook(document.documentElement.dataset.look)
 
-export function saveLook(id: string) {
+/** Draws a look, saving it on the server is up to Settings. */
+export function showLook(id: string) {
     document.documentElement.dataset.look = id
     store(LOOK_KEY, id)
     return findLook(id)
@@ -109,4 +112,21 @@ function store(key: string, value: string) {
     } catch {
         // Private browsing: it works, it just won't be remembered.
     }
+}
+
+/** How many --tint colours looks.css has. */
+const TINTS = 8
+
+/** One colour for each topic, whatever order the topics come in. */
+export function topicTints(topics: string[]) {
+    const tints = new Map<string, number>()
+    for (const topic of [...topics].sort()) {
+        const used = new Set(tints.values())
+        let tint =
+            [...topic].reduce((n, c) => (n * 31 + c.codePointAt(0)!) % 997, 7) %
+            TINTS
+        while (used.size < TINTS && used.has(tint)) tint = (tint + 1) % TINTS
+        tints.set(topic, tint)
+    }
+    return tints
 }

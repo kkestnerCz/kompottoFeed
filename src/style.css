@@ -20,7 +20,9 @@
     --chip-radius: 22px;
     --card-radius: 14px;
     --shadow: none;
+    --text: system-ui, sans-serif;
     --heading: Georgia, 'Iowan Old Style', serif;
+    --heading-weight: 700;
     /* How much of the top bar scrolls away on a phone. */
     --bar-away: 104px;
     color-scheme: light dark;
@@ -39,15 +41,14 @@ body {
     margin: 0;
     background: var(--paper);
     color: var(--ink);
-    font:
-        1rem/1.5 system-ui,
-        sans-serif;
+    font: 1rem/1.5 var(--text);
     overflow-wrap: anywhere;
 }
 h1,
 h2,
 .logo {
     font-family: var(--heading);
+    font-weight: var(--heading-weight);
     line-height: 1.2;
     text-wrap: balance;
 }
@@ -155,7 +156,6 @@ fieldset label {
     align-items: center;
     min-height: 44px;
     font-size: 1.3rem;
-    font-weight: 700;
     color: var(--cherry);
     text-decoration: none;
 }
@@ -237,7 +237,7 @@ article {
     height: 100%;
     padding: 24px;
     text-align: center;
-    font: 700 1.4rem/1.25 var(--heading);
+    font: var(--heading-weight) 1.4rem/1.25 var(--heading);
     background: var(--tile);
     color: var(--on-tile);
 }

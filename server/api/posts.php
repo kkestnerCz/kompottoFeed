@@ -45,6 +45,23 @@ function clean_settings(array $in): array
     ];
 }
 
+/** The theme has its own file: the settings go to the AI, which has no use for it. */
+function look(): string
+{
+    return (string) (read_json('look.json')['id'] ?? 'classic');
+}
+
+function set_look(array $body): array
+{
+    $id = $body['look'] ?? '';
+    // The names are in src/theme.ts. One the app doesn't know is drawn as Classic.
+    if (!is_string($id) || !preg_match('/^[a-z]{1,20}$/D', $id)) {
+        throw new ApiError(400, 'Unknown theme.');
+    }
+    write_json('look.json', ['id' => $id]);
+    return ['look' => $id];
+}
+
 function find_post(string $id): ?array
 {
     $day = read_json('shown.json')[$id] ?? null;
