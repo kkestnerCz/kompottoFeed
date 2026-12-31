@@ -91,11 +91,28 @@ function add_event(array $body): array
 {
     $type = $body['type'] ?? '';
     if ($type === 'bottom') {
+        $view = clean_text($body['view'] ?? '', 20);
+        $topic = clean_text($body['topic'] ?? '', 40);
+        // Posts that came while the person was reading are still new, so the
+        // newest post they had counts, not the time.
+        $newest = find_post((string) ($body['newest'] ?? ''));
+        if ($view === 'feed' && $topic === '' && $newest) {
+            $reading = reading();
+            $reading['end'] = [
+                'at' => gmdate('c'),
+                'newest' => max($newest['added'], $reading['end']['newest'] ?? ''),
+            ];
+            write_json('reading.json', $reading);
+        }
         log_event('bottom', [
-            'view' => clean_text($body['view'] ?? '', 20),
-            'topic' => clean_text($body['topic'] ?? '', 40),
+            'view' => $view,
+            'topic' => $topic,
             'seen' => max(0, min(100000, (int) ($body['seen'] ?? 0))),
         ]);
+    } elseif ($type === 'place') {
+        $post = need_post((string) ($body['id'] ?? ''));
+        $place = ['id' => $post['id'], 'added' => $post['added'], 'at' => gmdate('c')];
+        write_json('reading.json', ['place' => $place] + reading());
     } elseif ($type === 'open' || $type === 'back') {
         $post = need_post((string) ($body['id'] ?? ''));
         log_event($type, ['id' => $post['id'], 'title' => $post['title'], 'topic' => $post['topic']]
@@ -163,7 +180,7 @@ try {
         answer(match ($do) {
             'feed' => ($view === 'saved'
                 ? saved_page($topic)
-                : feed_page($view, $topic, $param('before'), $param('through')))
+                : feed_page($view, $topic, $param('before'), $param('through'), $param('older')))
                 + ['topics' => array_keys(read_json('topics.json'))],
             'settings' => ['settings' => settings(), 'siteReports' => (object) read_json('sites.json')],
             'feedback' => feedback(),

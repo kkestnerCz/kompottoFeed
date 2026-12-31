@@ -1,14 +1,14 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {ApiError, get, message, post} from './api.ts'
 import {Card} from './Card.tsx'
-import {readPlace, savePlace, swapNewest} from './place.ts'
-import type {Page, Post, View} from './types.ts'
+import type {LastEnd, Page, Place, Post, View} from './types.ts'
 
 const VIEWS: {id: View; name: string}[] = [
     {id: 'feed', name: 'Feed'},
     {id: 'unrated', name: 'Not rated'},
     {id: 'saved', name: 'In the jar'},
 ]
+const LONG_AWAY = 3 * 60 * 60 * 1000
 
 interface Props {
     onSettings: () => void
@@ -25,15 +25,18 @@ export function Feed({onSettings, onLogout}: Props) {
         'loading',
     )
     const [error, setError] = useState('')
-    const [place, setPlace] = useState(readPlace)
-    const [fresh, setFresh] = useState(0)
+    const [place, setPlace] = useState<Place | null>(null)
+    const [lastEnd, setLastEnd] = useState<LastEnd | null>(null)
+    // Set once the older posts are shown too: the end they go up to.
+    const [older, setOlder] = useState('')
     const [target, setTarget] = useState('')
+    const [visit, setVisit] = useState(0)
     const request = useRef(0)
     const end = useRef<HTMLDivElement>(null)
     const bottomLogged = useRef(false)
 
     const load = useCallback(
-        async (before: string, through = '') => {
+        async (before: string, through = '', upTo = '') => {
             const mine = ++request.current
             setState('loading')
             try {
@@ -42,21 +45,24 @@ export function Feed({onSettings, onLogout}: Props) {
                     topic,
                     before,
                     through,
+                    older: upTo,
                 })
-                if (mine !== request.current) return null
+                if (mine !== request.current) return
                 setTopics(page.topics)
-                setPosts((old) =>
-                    before ? [...old, ...page.posts] : page.posts,
-                )
+                if (before || upTo) {
+                    setPosts((old) => [...old, ...page.posts])
+                } else {
+                    setPosts(page.posts)
+                    setPlace(page.place ?? null)
+                    setLastEnd(page.end ?? null)
+                }
                 setNext(page.next)
                 setState('ready')
-                return page
             } catch (e) {
-                if (mine !== request.current) return null
+                if (mine !== request.current) return
                 if (e instanceof ApiError && e.status === 401) onLogout()
                 setError(message(e))
                 setState('failed')
-                return null
             }
         },
         [view, topic, onLogout],
@@ -67,16 +73,20 @@ export function Feed({onSettings, onLogout}: Props) {
         window.scrollTo(0, 0)
         // Loading is the point of this effect: the list follows the filters.
         // eslint-disable-next-line react-hooks/set-state-in-effect
-        load('').then((page) => {
-            if (!page?.posts.length || view !== 'feed' || topic) return
-            const newest = page.posts.reduce(
-                (max, p) => (p.added > max ? p.added : max),
-                '',
-            )
-            const last = swapNewest(newest)
-            if (last) setFresh(page.posts.filter((p) => p.added > last).length)
-        })
-    }, [load, view, topic])
+        setOlder('')
+        load('')
+    }, [load, visit])
+
+    // On a Home Screen the app wakes up with the posts of the last visit.
+    useEffect(() => {
+        let left = Date.now()
+        const turn = () => {
+            if (document.visibilityState === 'hidden') left = Date.now()
+            else if (Date.now() - left > LONG_AWAY) setVisit((v) => v + 1)
+        }
+        document.addEventListener('visibilitychange', turn)
+        return () => document.removeEventListener('visibilitychange', turn)
+    }, [])
 
     // Load more well before the end, so the scrolling never stops.
     useEffect(() => {
@@ -85,54 +95,67 @@ export function Feed({onSettings, onLogout}: Props) {
         const watcher = new IntersectionObserver(
             ([entry]) => {
                 if (!entry.isIntersecting) return
-                if (next) load(next)
+                if (next) load(next, '', older)
             },
             {rootMargin: '1500px'},
         )
         watcher.observe(mark)
         return () => watcher.disconnect()
-    }, [state, next, load])
+    }, [state, next, older, load])
 
-    // Reaching the real end is worth knowing: the AI should bring more.
+    // Reaching the real end is worth knowing: these posts won't come back in
+    // the feed, and the AI should bring more.
     useEffect(() => {
         const mark = end.current
         if (!mark || state !== 'ready' || next || !posts.length) return
         const watcher = new IntersectionObserver(([entry]) => {
             if (!entry.isIntersecting || bottomLogged.current) return
             bottomLogged.current = true
+            const newest = posts.reduce((a, b) => (b.added > a.added ? b : a))
             post('event', {
                 type: 'bottom',
                 view,
                 topic,
                 seen: posts.length,
+                newest: newest.id,
             }).catch(() => (bottomLogged.current = false))
         })
         watcher.observe(mark)
         return () => watcher.disconnect()
-    }, [state, next, posts.length, view, topic])
+    }, [state, next, posts, view, topic])
 
     // Remember the first card still on the screen.
     useEffect(() => {
         if (view !== 'feed' || topic) return
         let timer = 0
+        let stored = ''
+        const store = () => {
+            clearTimeout(timer)
+            timer = 0
+            if (window.scrollY < 300) return
+            // A strip still peeking out under the top bar doesn't count.
+            const bar = document.querySelector('.top')!
+            const edge = bar.getBoundingClientRect().bottom + 80
+            const id = [
+                ...document.querySelectorAll<HTMLElement>('article'),
+            ].find((c) => c.getBoundingClientRect().bottom > edge)?.dataset.id
+            if (!id || id === stored) return
+            stored = id
+            post('event', {type: 'place', id}).catch(() => (stored = ''))
+        }
         const remember = () => {
             clearTimeout(timer)
-            timer = window.setTimeout(() => {
-                if (window.scrollY < 300) return
-                // A strip still peeking out under the top bar doesn't count.
-                const bar = document.querySelector('.top')!
-                const edge = bar.getBoundingClientRect().bottom + 80
-                const card = [
-                    ...document.querySelectorAll<HTMLElement>('article'),
-                ].find((c) => c.getBoundingClientRect().bottom > edge)
-                if (card?.dataset.id && card.dataset.day)
-                    savePlace({id: card.dataset.id, day: card.dataset.day})
-            }, 250)
+            timer = window.setTimeout(store, 1000)
+        }
+        const leave = () => {
+            if (timer && document.visibilityState === 'hidden') store()
         }
         window.addEventListener('scroll', remember, {passive: true})
+        document.addEventListener('visibilitychange', leave)
         return () => {
             clearTimeout(timer)
             window.removeEventListener('scroll', remember)
+            document.removeEventListener('visibilitychange', leave)
         }
     }, [view, topic])
 
@@ -147,9 +170,15 @@ export function Feed({onSettings, onLogout}: Props) {
 
     async function resume() {
         if (!place) return
+        if (!posts.some((p) => p.id === place.id))
+            await load('', place.added.slice(0, 10))
         setPlace(null)
-        if (!posts.some((p) => p.id === place.id)) await load('', place.day)
         setTarget(place.id)
+    }
+
+    function showOlder(end: LastEnd) {
+        setOlder(end.newest)
+        load('', '', end.newest)
     }
 
     const change = useCallback(
@@ -161,12 +190,18 @@ export function Feed({onSettings, onLogout}: Props) {
     )
 
     const canResume = place && view === 'feed' && !topic && posts.length > 0
+    const fresh = posts.filter((p) => place && p.added > place.at).length
+    const reached = view === 'feed' && !canResume ? lastEnd : null
+    const seen = older ? posts.filter((p) => p.added <= older) : []
+    const unseen = older ? posts.filter((p) => p.added > older) : posts
 
     return (
         <>
             <header className="top">
                 <div className="row">
-                    <strong className="logo">Kompotto</strong>
+                    <a className="logo" href="./">
+                        Kompotto
+                    </a>
                     <nav aria-label="Lists">
                         {VIEWS.map((v) => (
                             <button
@@ -208,17 +243,35 @@ export function Feed({onSettings, onLogout}: Props) {
                         </button>
                     </div>
                 )}
+                {reached && (posts.length > 0 || state === 'ready') && (
+                    <p className="note">
+                        You reached the end on {when(reached.at)}.{' '}
+                        {unseen.length
+                            ? 'New since then:'
+                            : 'Nothing new here since then.'}
+                    </p>
+                )}
                 <div className="cards">
-                    {posts.map((p) => (
+                    {unseen.map((p) => (
                         <Card key={p.id} post={p} onChange={change} />
                     ))}
                 </div>
+                {seen.length > 0 && (
+                    <>
+                        <h2 className="note">Posts you have already seen</h2>
+                        <div className="cards">
+                            {seen.map((p) => (
+                                <Card key={p.id} post={p} onChange={change} />
+                            ))}
+                        </div>
+                    </>
+                )}
                 <div ref={end} className="end" role="status">
                     {state === 'loading' && 'Loading…'}
                     {state === 'failed' && (
                         <>
                             <p className="error">{error}</p>
-                            <button onClick={() => load(next ?? '')}>
+                            <button onClick={() => load(next ?? '', '', older)}>
                                 Try again
                             </button>
                         </>
@@ -228,6 +281,11 @@ export function Feed({onSettings, onLogout}: Props) {
                             view={view}
                             topic={topic}
                             empty={!posts.length}
+                            onOlder={
+                                view === 'feed' && lastEnd && !older
+                                    ? () => showOlder(lastEnd)
+                                    : undefined
+                            }
                             onView={(v) => {
                                 setTopic('')
                                 setView(v)
@@ -240,18 +298,22 @@ export function Feed({onSettings, onLogout}: Props) {
     )
 }
 
+const when = (at: string) =>
+    new Date(at).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'})
+
 function End(props: {
     view: View
     topic: string
     empty: boolean
+    onOlder?: () => void
     onView: (view: View) => void
 }) {
-    const {view, topic, empty, onView} = props
+    const {view, topic, empty, onOlder, onView} = props
     if (empty && view === 'saved')
         return <p>Nothing here yet. Tap Save on a post to keep it.</p>
     if (empty && view === 'unrated' && !topic)
         return <p>You have rated everything.</p>
-    if (empty && !topic)
+    if (empty && !topic && !onOlder)
         return (
             <p>
                 The jar is empty. Let your AI fill it, or add a posts file in
@@ -260,7 +322,13 @@ function End(props: {
         )
     return (
         <>
-            <p>That's the bottom of the jar.</p>
+            {!onOlder && <p>That's the bottom of the jar.</p>}
+            {onOlder && !empty && <p>That's everything new.</p>}
+            {onOlder && (
+                <button className="main" onClick={onOlder}>
+                    Show older posts
+                </button>
+            )}
             {(view !== 'feed' || topic) && (
                 <button onClick={() => onView('feed')}>Back to the feed</button>
             )}
