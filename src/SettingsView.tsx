@@ -1,6 +1,8 @@
 import {useEffect, useState} from 'react'
 import type {ChangeEvent, FormEvent} from 'react'
 import {get, message, post} from './api.ts'
+import {readTheme, saveTheme} from './theme.ts'
+import type {Theme} from './theme.ts'
 import type {ImportResult, Pack, Settings, SiteReport} from './types.ts'
 
 interface Props {
@@ -9,6 +11,12 @@ interface Props {
 }
 
 type Note = {text: string; bad?: boolean} | null
+
+const THEMES: {id: Theme; name: string}[] = [
+    {id: 'auto', name: 'Auto'},
+    {id: 'dark', name: 'On'},
+    {id: 'light', name: 'Off'},
+]
 
 export function SettingsView({onClose, onLogout}: Props) {
     const [settings, setSettings] = useState<Settings | null>(null)
@@ -82,6 +90,7 @@ export function SettingsView({onClose, onLogout}: Props) {
                 <h1>Settings</h1>
                 <button onClick={onClose}>Back to the feed</button>
             </div>
+            <NightMode />
             {settings && (
                 <form onSubmit={save}>
                     <h2>What I want</h2>
@@ -170,6 +179,33 @@ export function SettingsView({onClose, onLogout}: Props) {
             <Import />
             <Access onLogout={onLogout} />
         </main>
+    )
+}
+
+function NightMode() {
+    const [theme, setTheme] = useState(readTheme)
+    return (
+        <section>
+            <h2>Night mode</h2>
+            <div className="actions" role="group" aria-label="Night mode">
+                {THEMES.map((t) => (
+                    <button
+                        key={t.id}
+                        aria-pressed={theme === t.id}
+                        onClick={() => {
+                            saveTheme(t.id)
+                            setTheme(t.id)
+                        }}
+                    >
+                        {t.name}
+                    </button>
+                ))}
+            </div>
+            <p className="meta">
+                Auto follows your phone or computer. Each device keeps its own
+                choice.
+            </p>
+        </section>
     )
 }
 

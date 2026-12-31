@@ -10,6 +10,16 @@
         <meta name="referrer" content="no-referrer" />
         <meta name="theme-color" content="#a3243b" />
         <title>Kompotto</title>
+        <script>
+            // Here and not in src/, so a chosen night mode never flashes light.
+            try {
+                const theme = localStorage.getItem('kompotto-theme')
+                if (theme === 'light' || theme === 'dark')
+                    document.documentElement.dataset.theme = theme
+            } catch {
+                // Private browsing: the page follows the device.
+            }
+        </script>
         <link rel="icon" href="./icon.svg" type="image/svg+xml" />
         <link rel="apple-touch-icon" href="./icon-192.png" />
         <link

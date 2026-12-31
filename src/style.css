@@ -1,25 +1,23 @@
 :root {
-    --paper: #fbf6ee;
-    --card: #fffdf9;
-    --ink: #2c2320;
-    --soft: #6d5d54;
-    --line: #dccfc0;
-    --cherry: #a3243b;
-    --on-cherry: #fff;
-    --leaf: #4f6b2a;
+    --paper: light-dark(#fbf6ee, #1b1615);
+    --card: light-dark(#fffdf9, #26201e);
+    --ink: light-dark(#2c2320, #f1e8df);
+    --soft: light-dark(#6d5d54, #b8a799);
+    --line: light-dark(#dccfc0, #443935);
+    --cherry: light-dark(#a3243b, #f0899a);
+    --on-cherry: light-dark(#fff, #2a0c12);
+    --leaf: light-dark(#4f6b2a, #a9c873);
+    /* A big area, so at night it stays dark. */
+    --tile: light-dark(#a3243b, #5c1a28);
+    --on-tile: light-dark(#fff, #f1e8df);
     color-scheme: light dark;
 }
-@media (prefers-color-scheme: dark) {
-    :root {
-        --paper: #1b1615;
-        --card: #26201e;
-        --ink: #f1e8df;
-        --soft: #b8a799;
-        --line: #443935;
-        --cherry: #f0899a;
-        --on-cherry: #2a0c12;
-        --leaf: #a9c873;
-    }
+/* Night mode chosen in Settings, see theme.ts. */
+:root[data-theme='light'] {
+    color-scheme: light;
+}
+:root[data-theme='dark'] {
+    color-scheme: dark;
 }
 * {
     box-sizing: border-box;
@@ -79,6 +77,11 @@ input,
 textarea {
     width: 100%;
     padding: 10px 12px;
+}
+/* The browser's own grey is too dark at night. */
+::placeholder {
+    color: var(--soft);
+    opacity: 1;
 }
 input[type='checkbox'] {
     width: 22px;
@@ -217,8 +220,8 @@ article {
     font:
         700 1.4rem/1.25 Georgia,
         serif;
-    background: var(--cherry);
-    color: var(--on-cherry);
+    background: var(--tile);
+    color: var(--on-tile);
 }
 .text {
     padding: 14px;
