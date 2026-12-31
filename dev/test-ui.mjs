@@ -40,6 +40,14 @@ const context = await browser.newContext({
     hasTouch: true,
     isMobile: true,
 })
+// New browsers give a Promise back here, older ones nothing.
+await context.addInitScript(() => {
+    const scroll = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (...options) {
+        scroll.apply(this, options)
+        return Promise.resolve()
+    }
+})
 const page = await context.newPage()
 page.setDefaultTimeout(8000)
 page.on('pageerror', (e) => problems.push(e.message))
@@ -413,16 +421,25 @@ assert.ok(
     'the message is on the screen',
 )
 assert.equal(await slots.count(), 2)
-await page.reload()
-await slots.first().waitFor()
-assert.equal(await slots.count(), 2, 'a filled card leaves the top')
 step('a card is filled in with tags, bands and fame')
 
+// Without a reload in between, the messages follow each other.
+await tag.fill('polka')
+await taste.getByRole('button', {name: 'Save this card'}).click()
+await page.getByText('The first jam for “polka” comes with').waitFor()
+assert.deepEqual([await slots.count(), await told.count()], [1, 0])
 await page.getByRole('button', {name: 'Settings'}).click()
 const mine = page.locator('.mycards li')
+await mine.first().getByText('old country · 70s').waitFor()
+await mine.nth(1).getByText('polka').waitFor()
+await page.reload()
+await slots.first().waitFor()
+assert.equal(await slots.count(), 1, 'the filled cards leave the top')
+step('two cards are saved one after the other, then Settings opens')
+
+await page.getByRole('button', {name: 'Settings'}).click()
 const nth = (n, name) =>
     mine.nth(n).getByRole('button', {name, exact: true}).click()
-await mine.first().getByText('old country · 70s').waitFor()
 await nth(0, 'Change')
 assert.equal(
     await mine.first().getByLabel('Bands I dislike').inputValue(),
@@ -430,10 +447,6 @@ assert.equal(
 )
 assert.ok(await mine.first().getByLabel('small bands').isChecked())
 await nth(0, 'Cancel')
-await nth(1, 'Fill in')
-await mine.nth(1).getByLabel('Genre, style or years').fill('polka')
-await nth(1, 'Save this card')
-await mine.nth(1).getByText('polka').waitFor()
 await howMany.selectOption('1')
 await page.getByText('You have 2 filled cards. Which one should go?').waitFor()
 assert.equal(await mine.count(), 2, 'only the empty one went')

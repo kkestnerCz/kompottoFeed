@@ -250,7 +250,10 @@ export function EmptyCards(props: {
     const empty = music.on ? music.cards.filter((c) => !isFilled(c)) : []
 
     // The card that was just saved is gone and the page moved up under it.
-    useEffect(() => told.current?.scrollIntoView({block: 'center'}), [note])
+    // In braces: new browsers give a Promise back, and React would call it.
+    useEffect(() => {
+        told.current?.scrollIntoView({block: 'center'})
+    }, [note])
 
     return (
         <section className="tastes">
