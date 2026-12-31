@@ -170,6 +170,18 @@ await ok(
         )
     },
 )
+const ID = 'Ab_-1234567'
+const song = (id) => ({
+    kind: 'music',
+    url: `https://www.youtube.com/watch?v=${id}`,
+    title: 'Warm Tape',
+    author: 'The Example Tones',
+})
+const dataFolder = () =>
+    join(
+        dir,
+        readdirSync(dir).find((f) => f.startsWith('data-')),
+    )
 // Posts carry whole seconds, so the next batch has to wait for a new one.
 const nextSecond = () => new Promise((done) => setTimeout(done, 1100))
 let posts
@@ -188,10 +200,7 @@ await ok('the feed shows them', async () => {
     ])
 })
 await ok('older days come page by page, also up to a chosen day', async () => {
-    const folder = join(
-        dir,
-        readdirSync(dir).find((f) => f.startsWith('data-')),
-    )
+    const folder = dataFolder()
     const today = readdirSync(join(folder, 'posts'))[0]
     const shown = JSON.parse(readFileSync(join(folder, 'shown.json')))
     for (const id in shown) shown[id] = '2026-01-01'
@@ -341,6 +350,137 @@ await ok('the theme is kept for the user, not for the AI', async () => {
     assert.equal((await call('status')).data.look, 'glass')
     assert.equal((await call('login', {password: PASSWORD})).data.look, 'glass')
     assert.ok(!('look' in (await call('feedback')).data.settings))
+})
+await ok('music is off until the user turns it on', async () => {
+    const {music} = (await call('settings')).data.settings
+    assert.deepEqual(music, {
+        on: false,
+        perDay: 3,
+        artists: '',
+        styles: '',
+        fame: [],
+        avoid: '',
+    })
+    const r = (await call('import', {posts: [song(ID)]}, ai)).data
+    assert.equal(r.added, 0)
+    assert.match(r.rejected[0].reason, /turned off/)
+    const saved = await call('settings', {
+        music: {
+            on: true,
+            perDay: 50,
+            styles: '80s hits\nlo-fi garage',
+            fame: ['small bands', 7, ''],
+        },
+    })
+    assert.deepEqual(saved.data.settings.music, {
+        on: true,
+        perDay: 10,
+        artists: '',
+        styles: '80s hits\nlo-fi garage',
+        fame: ['small bands', '7'],
+        avoid: '',
+    })
+    // Settings saved before there was music.
+    writeFileSync(join(dataFolder(), 'settings.json'), '{"perDay": 12}')
+    const old = (await call('settings')).data.settings
+    assert.deepEqual([old.perDay, old.music.on], [12, false])
+    await call('settings', saved.data.settings)
+})
+await ok('every form of a YouTube link is the same song', async () => {
+    const forms = [
+        `https://www.youtube.com/watch?v=${ID}`,
+        `http://youtube.com/watch?list=PL1&v=${ID}&t=42s#x`,
+        `https://m.youtube.com/watch?v=${ID}`,
+        `https://music.youtube.com/watch?v=${ID}&si=abc`,
+        `https://youtu.be/${ID}?si=abc`,
+        `https://www.youtube.com/shorts/${ID}`,
+        `https://www.youtube.com/embed/${ID}?autoplay=1`,
+        `https://www.youtube-nocookie.com/embed/${ID}`,
+    ]
+    const r = (
+        await call(
+            'import',
+            {
+                posts: forms.map((url) => ({
+                    ...song(ID),
+                    url,
+                    topic: 'Country',
+                    photo: 'https://example.com/other.jpg',
+                    traits: ['no singer', '<b>dusty</b> drums', '', 3, 4, 5, 6],
+                })),
+            },
+            ai,
+        )
+    ).data
+    assert.deepEqual([r.added, r.duplicates.length], [1, forms.length - 1])
+    const [post] = (await call('feed&topic=Jams')).data.posts
+    assert.deepEqual(
+        [post.url, post.kind, post.topic, post.photo, post.traits],
+        [
+            forms[0],
+            'music',
+            'Jams',
+            `https://i.ytimg.com/vi/${ID}/hqdefault.jpg`,
+            ['no singer', 'dusty drums', '3', '4'],
+        ],
+    )
+})
+await ok('a song that is not one YouTube video is refused', async () => {
+    const links = [
+        'https://example.com/song',
+        `https://youtube.com.example.com/watch?v=${ID}`,
+        `https://notyoutube.com/watch?v=${ID}`,
+        `https://example.com/?u=https://youtu.be/${ID}`,
+        'https://www.youtube.com/watch?v=short',
+        `https://www.youtube.com/watch?v=${ID}x`,
+        `https://www.youtube.com/watch?v[]=${ID}`,
+        'https://www.youtube.com/embed/videoseries?list=PL1',
+        'https://www.youtube.com/embed/live_stream?channel=x',
+        'https://www.youtube.com/playlist?list=PL1',
+        'https://www.youtube.com/@band',
+        'javascript:alert(1)',
+        undefined,
+    ]
+    const posts = links.map((url) => ({...song(ID), url}))
+    const r = (await call('import', {posts}, ai)).data
+    assert.deepEqual([r.added, r.rejected.length], [0, links.length])
+    for (const x of r.rejected) assert.match(x.reason, /YouTube video/)
+})
+await ok('at most 10 songs a day, other posts still come', async () => {
+    const posts = Array.from({length: 12}, (_, i) => song(`song-${i + 100}xxx`))
+    const r = (
+        await call(
+            'import',
+            {posts: [...posts, ...samplePosts(2, 'extra')]},
+            ai,
+        )
+    ).data
+    assert.deepEqual([r.added, r.rejected.length], [9 + 2, 3])
+    assert.match(r.rejected[0].reason, /at most 10 songs a day/)
+    assert.equal((await call('import', {posts: [posts[11]]}, ai)).data.added, 0)
+})
+await ok('the AI is told that a like is about a song, and why', async () => {
+    const {topics, posts} = (await call('feed&topic=Jams')).data
+    assert.equal(topics.filter((t) => t === 'Jams').length, 1)
+    const {id} = posts.find((p) => p.url.endsWith(ID))
+    const reasons = Array.from({length: 18}, (_, i) => `reason ${i}`)
+    await call('mark', {id, verdict: 'dislike', reasons})
+    await call('save', {id, saved: true})
+    const f = (await call('feedback', null, ai)).data
+    assert.equal(f.settings.music.styles, '80s hits\nlo-fi garage')
+    const facts = {
+        kind: 'music',
+        author: 'The Example Tones',
+        traits: ['no singer', 'dusty drums', '3', '4'],
+    }
+    assert.deepEqual({...f.dislikes[0], ...facts}, f.dislikes[0])
+    assert.equal(f.dislikes[0].reasons.length, 18)
+    assert.deepEqual({...f.saved[0], ...facts}, f.saved[0])
+    const shown = f.alreadyShown.find((p) => p.url.endsWith(ID))
+    assert.deepEqual({...shown, ...facts}, shown)
+    for (const list of [f.likes, f.alreadyShown])
+        assert.ok(list.some((p) => !('kind' in p) && !('traits' in p)))
+    await call('save', {id, saved: false})
 })
 await ok('photos from inside the network are refused', async () => {
     await call(

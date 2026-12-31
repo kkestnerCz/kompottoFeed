@@ -322,6 +322,155 @@ assert.ok(right > left + 200, 'two columns on a tablet')
 await page.screenshot({path: 'local/shots/tablet.png'})
 step('two columns on a tablet')
 
+// Songs. The real player isn't loaded here: a small page stands in for it.
+await page.setViewportSize({width: 390, height: 844})
+const asked = []
+await page.route(/youtube|ytimg/, (route) => {
+    asked.push({
+        url: new URL(route.request().url()),
+        referer: route.request().headers().referer,
+    })
+    return route.fulfill({contentType: 'text/html', body: 'player'})
+})
+// Not the bare address, so the test sees if more than the origin gets out.
+await page.goto(`${base}/index.html`)
+await card(0).waitFor()
+assert.equal(await page.locator('.song').count(), 0)
+await page.getByRole('button', {name: 'Settings'}).click()
+const music = page.getByLabel('Bring me songs too')
+assert.equal(await music.isChecked(), false, 'music is off by default')
+assert.equal(await page.getByLabel('Songs a day').count(), 0)
+await music.check()
+await page.getByLabel('Genres and years').fill('80s hits, lo-fi garage')
+await page.getByLabel('small bands').check()
+await page.getByLabel('garage and home recordings').check()
+await page.getByLabel('Songs a day').fill('4')
+await page.getByRole('button', {name: 'Save settings'}).click()
+await page.getByText('Saved. The next batch').waitFor()
+await page.reload()
+await page.getByRole('button', {name: 'Settings'}).click()
+assert.equal(await music.isChecked(), true)
+assert.equal(await page.getByLabel('small bands').isChecked(), true)
+assert.equal(await page.getByLabel('big hits').isChecked(), false)
+assert.equal(await page.getByLabel('Songs a day').inputValue(), '4')
+await music.scrollIntoViewIfNeeded()
+await page.screenshot({path: 'local/shots/phone-jams-settings.png'})
+step('music is off until it is turned on, then the taste is kept')
+
+const song = (id, title) => ({
+    kind: 'music',
+    url: `https://youtu.be/${id}`,
+    title,
+    author: 'The Example Tones',
+    source: 'The Example Tones',
+    traits: ['dusty drum machine', 'no singer', 'recorded at home'],
+})
+await send([
+    song('first-song1', 'Warm Tape'),
+    ...samplePosts(1, 'between'),
+    song('second-song', 'Cold Jar'),
+])
+await page.reload()
+const one = page.locator('article').filter({hasText: 'Warm Tape'})
+const two = page.locator('article').filter({hasText: 'Cold Jar'})
+await one.waitFor()
+await two.scrollIntoViewIfNeeded()
+await page.waitForLoadState('networkidle')
+assert.deepEqual(asked, [], 'nothing from YouTube before Play')
+assert.ok(
+    await one.locator('.play span').evaluate((play) => {
+        scrollBy(0, play.getBoundingClientRect().top - 5)
+        const {left, top, width, height} = play.getBoundingClientRect()
+        return document
+            .elementFromPoint(left + width / 2, top + height / 2)
+            .closest('.top')
+    }),
+    'Play goes under the top bar',
+)
+const player = page.locator('iframe')
+await one.getByRole('button', {name: 'Play Warm Tape'}).click()
+await one.locator('iframe').waitFor()
+await two.getByRole('button', {name: 'Play Cold Jar'}).click()
+await two.locator('iframe').waitFor()
+assert.equal(await player.count(), 1, 'a second song closes the first')
+await one.getByRole('button', {name: 'Play Warm Tape'}).waitFor()
+assert.deepEqual(
+    asked.map(({url, referer}) => [url.host + url.pathname, referer]),
+    [
+        ['www.youtube.com/embed/first-song1', `${base}/`],
+        ['www.youtube.com/embed/second-song', `${base}/`],
+    ],
+    'YouTube gets the origin and nothing more',
+)
+assert.equal(
+    await one.locator('.meta').first().innerText(),
+    'The Example Tones',
+    'the same name only once',
+)
+const outside = two.getByRole('link', {name: 'Open on YouTube'})
+assert.equal(
+    await outside.getAttribute('href'),
+    'https://www.youtube.com/watch?v=second-song',
+)
+step('a song plays after a tap, one at a time')
+
+// Everything on the player has to be the player, also in its corners.
+const playerFits = () =>
+    page.evaluate(() => {
+        const frame = document.querySelector('iframe')
+        frame.scrollIntoView({block: 'center'})
+        const {left, top, width, height} = frame.getBoundingClientRect()
+        const free = [1, width / 2, width - 1].every((x) =>
+            [1, height / 2, height - 1].every(
+                (y) => document.elementFromPoint(left + x, top + y) === frame,
+            ),
+        )
+        return width >= 200 && height >= 200 && free
+    })
+await page.setViewportSize({width: 320, height: 640})
+const looks = await page.evaluate(async () => {
+    const css = await Promise.all(
+        [...document.querySelectorAll('link[rel=stylesheet]')].map(async (l) =>
+            (await fetch(l.href)).text(),
+        ),
+    )
+    return [...new Set(css.join().match(/(?<=data-look=)[a-z]+/g))]
+})
+assert.ok(looks.length >= 12)
+for (const look of ['classic', ...looks]) {
+    await page.evaluate(
+        (l) => (document.documentElement.dataset.look = l),
+        look,
+    )
+    assert.ok(await playerFits(), `the player is big and free in ${look}`)
+}
+await page.evaluate(() => (document.documentElement.dataset.look = 'classic'))
+await page.setViewportSize({width: 390, height: 844})
+step('nothing covers the player in any theme, also on a small phone')
+
+await page.getByRole('button', {name: 'Jams', exact: true}).click()
+await page.waitForFunction(
+    () => document.querySelectorAll('article:not(.song)').length === 0,
+)
+await page.getByRole('button', {name: 'Everything'}).click()
+await page.getByRole('heading', {name: 'between number 1'}).waitFor()
+assert.equal(await player.count(), 0, 'a song never starts by itself')
+assert.equal(asked.length, 2)
+await one.getByRole('button', {name: 'Dislike'}).click()
+assert.equal(await one.getByLabel('website').count(), 0)
+await one.getByLabel('too polished').check()
+await one.getByLabel('no singer').check()
+await one.getByRole('button', {name: 'Like', exact: true}).click()
+assert.equal(await one.getByLabel('too polished').count(), 0)
+await one.getByLabel('dusty drum machine').check()
+await one.getByLabel('mood').check()
+await page.screenshot({path: 'local/shots/phone-song.png'})
+await one.getByRole('button', {name: 'Done'}).click()
+await page.waitForLoadState('networkidle')
+await page.reload()
+await one.getByText('dusty drum machine · mood').waitFor()
+step('songs have their own reasons')
+
 assert.deepEqual(problems, [])
 console.log('UI checks passed, pictures are in local/shots/')
 await browser.close()

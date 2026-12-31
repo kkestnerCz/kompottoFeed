@@ -223,7 +223,7 @@
     --on-tile: #fff;
     --field: light-dark(#f1f1f1, #1e1e1e);
     --field-line: transparent;
-    --card-radius: 0;
+    --card-radius: 0px;
     --text: 'Instrument Sans', system-ui, sans-serif;
     --heading: var(--text);
     & article {
@@ -273,6 +273,10 @@
     }
     & :is(.error, .quiet, .why) {
         order: -1;
+    }
+    /* Open on YouTube stays under the text. */
+    & a.quiet {
+        order: 0;
     }
     & .why {
         border: 0;
@@ -414,19 +418,11 @@
     & :is(input, select, textarea) {
         border-radius: 14px;
     }
-    /* The photo takes the first three rows, the topic and the title lie in
-       the last two of them. */
     & article {
-        display: grid;
-        grid-template: 1fr auto auto / minmax(0, 1fr);
-        row-gap: 10px;
-        padding-bottom: 16px;
         border: 0;
     }
     & .photo {
         position: relative;
-        grid-area: 1 / 1 / 4 / 2;
-        aspect-ratio: 4 / 5;
         /* A thin frame, as printed on a book. */
         &::before {
             content: '';
@@ -436,25 +432,11 @@
             border: 1px solid rgb(255 255 255 / 55%);
             border-radius: 19px;
         }
-        &::after {
-            content: '';
-            position: absolute;
-            inset: 45% 0 0;
-            background: linear-gradient(transparent, rgb(0 0 0 / 80%) 70%);
-        }
     }
     & .nophoto {
         font-size: 0;
     }
-    & .text {
-        display: contents;
-    }
-    & .text > * {
-        margin-inline: 24px;
-    }
     & .text .kicker {
-        position: relative;
-        grid-area: 2 / 1;
         justify-self: start;
         padding: 2px 12px;
         border-radius: 14px;
@@ -463,16 +445,54 @@
         pointer-events: none;
     }
     & .text h2 {
-        position: relative;
-        grid-area: 3 / 1;
-        margin-bottom: 22px;
-        color: #fff;
         font-size: 2rem;
         line-height: 1.08;
         font-variation-settings: 'SOFT' 100;
     }
-    & .text h2 + p {
-        margin-top: 6px;
+    & .song .text {
+        padding: 16px 24px;
+        gap: 10px;
+    }
+    & .song .kicker {
+        background: var(--cherry);
+        color: var(--on-cherry);
+    }
+    /* The photo takes the first three rows, the topic and the title lie in
+       the last two of them. Not on a song, its player must stay uncovered. */
+    & article:not(.song) {
+        display: grid;
+        grid-template: 1fr auto auto / minmax(0, 1fr);
+        row-gap: 10px;
+        padding-bottom: 16px;
+        & .photo {
+            grid-area: 1 / 1 / 4 / 2;
+            aspect-ratio: 4 / 5;
+            &::after {
+                content: '';
+                position: absolute;
+                inset: 45% 0 0;
+                background: linear-gradient(transparent, rgb(0 0 0 / 80%) 70%);
+            }
+        }
+        & .text {
+            display: contents;
+        }
+        & .text > * {
+            margin-inline: 24px;
+        }
+        & .kicker {
+            position: relative;
+            grid-area: 2 / 1;
+        }
+        & .text h2 {
+            position: relative;
+            grid-area: 3 / 1;
+            margin-bottom: 22px;
+            color: #fff;
+        }
+        & .text h2 + p {
+            margin-top: 6px;
+        }
     }
 }
 
@@ -523,6 +543,27 @@
     }
     & .text > * {
         grid-column: 2;
+    }
+    & .song {
+        grid-template-columns: 128px minmax(0, 1fr);
+        & .nophoto::before {
+            content: none;
+        }
+    }
+    /* Only the triangle, the picture is small. */
+    & .play span {
+        gap: 0;
+        padding: 0 17px;
+        font-size: 0;
+    }
+    /* The player needs the whole width. */
+    & .player {
+        --inset: 0px;
+        grid-column: 1 / -1;
+        margin-bottom: 6px;
+    }
+    & .player + .text > * {
+        grid-column: 1 / -1;
     }
     & .text > :is(.actions, .error, .quiet, .why) {
         grid-column: 1 / -1;
@@ -576,7 +617,7 @@
     --text: 'Source Sans 3', system-ui, sans-serif;
     --heading: 'Newsreader', Georgia, serif;
     --chip-radius: 0;
-    --card-radius: 0;
+    --card-radius: 0px;
     & .top {
         border-bottom: 3px double var(--ink);
     }
@@ -639,7 +680,7 @@
     @media (min-width: 700px) {
         & article:first-child {
             grid-column: 1 / -1;
-            & .photo {
+            &:not(.song) .photo {
                 aspect-ratio: 2;
             }
             & h2 {
@@ -782,6 +823,13 @@
         background: light-dark(rgb(255 255 255 / 76%), rgb(34 26 50 / 80%));
         box-shadow: var(--edge);
         backdrop-filter: blur(14px) saturate(1.8);
+    }
+    /* Not over a song, its player must stay uncovered. */
+    & .song .text {
+        margin-top: 8px;
+    }
+    & .player {
+        --inset: 1px;
     }
     & .actions button:not([aria-pressed='true']) {
         border-color: light-dark(rgb(106 53 168 / 22%), var(--line));
@@ -948,6 +996,14 @@
         font-size: 0.95rem;
         pointer-events: none;
     }
+    /* On a song it hangs under the picture, the player must stay uncovered. */
+    & .song .kicker {
+        position: static;
+        justify-self: start;
+    }
+    & .player {
+        --inset: 0px;
+    }
     & .text h2 {
         font-size: 1.6rem;
         line-height: 1.05;
@@ -1066,6 +1122,14 @@
         text-shadow: 0 0 10px var(--glow);
         pointer-events: none;
     }
+    /* On a song it is under the picture, the player must stay uncovered. */
+    & .song .kicker {
+        position: static;
+        justify-self: start;
+    }
+    & .player {
+        --inset: 0px;
+    }
     & .stars button.on {
         color: light-dark(#a86c00, #ffe94a);
         text-shadow: 0 0 12px var(--glow);
@@ -1139,6 +1203,10 @@
             translate: 3px 3px;
             box-shadow: none;
         }
+    }
+    & .play span {
+        border: 2px solid var(--line);
+        box-shadow: 3px 3px var(--line);
     }
     & .like[aria-pressed='true'] {
         color: light-dark(#fff, #141210);
@@ -1222,6 +1290,9 @@
     }
     & .text {
         padding: 12px 6px 6px;
+    }
+    & .player {
+        --inset: 0px;
     }
     & .kicker::before {
         content: 'Fig. ' counter(figure) ' / ';
