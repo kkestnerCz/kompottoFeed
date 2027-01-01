@@ -7,10 +7,25 @@ You fill a personal photo feed that replaces doomscrolling for one person. Find 
 If the environment variables `KOMPOTTO_URL` and `KOMPOTTO_KEY` are set:
 
 ```
-curl -fsS "$KOMPOTTO_URL/api/index.php?do=feedback" -H "X-Kompotto-Key: $KOMPOTTO_KEY" -o feedback.json
+rm -f feedback.json
+for wait in 0 5 10 20 30 45 60; do
+  sleep "$wait"
+  code=$(curl -sS --max-time 45 -o answer.txt -w '%{http_code}' "$KOMPOTTO_URL/api/index.php?do=feedback" -H "X-Kompotto-Key: $KOMPOTTO_KEY") || code="$code, curl error $?"
+  echo "HTTP $code"
+  case "$code" in
+    200) mv answer.txt feedback.json; break ;;
+    400|401|403|404) head -c 500 answer.txt; break ;;
+  esac
+done
 ```
 
-Otherwise use the feedback.json you were given. If you have neither, or the request fails, stop and say exactly what went wrong. Never print the key and never send it anywhere else.
+The connection is sometimes reset for several minutes (curl error 35, HTTP 000), so this tries 7 times with growing waits.
+
+- It can take 8 minutes. Give the command 10 minutes, in one call and not in the background.
+- No feedback.json at the end: run the same loop again, up to 4 times in all.
+- **400, 401, 403 or 404: stop at once.** Trying again doesn't help.
+
+Without the two variables use the feedback.json you were given. If you have neither, or all the tries failed, stop and say exactly what went wrong, with the last code. Never print the key and never send it anywhere else.
 
 ## 2. Understand the taste
 
@@ -51,7 +66,7 @@ A jam is one band with one YouTube video as a taste of it. The person wants to d
 **One jam for every card**
 
 - Each entry in `music.cards` is a music card: one taste, one jam a day. Find one for every card there. Never give the share of one card to another.
-- Nothing good found for a card? Leave it out today and say so in the summary. That is better than a jam that doesn't fit.
+- Nothing good found for a card? Leave it out today and say why in `noJam`, see below. That is better than a jam that doesn't fit.
 - A card whose newest entry in `shown` is from `today` has its jam already. Skip it.
 - Judge every card only by its own fields and its own reactions. The tastes can have nothing in common, and a dislike on one card says nothing about the others.
 
@@ -91,7 +106,7 @@ curl -s -w '\n%{http_code}\n' "https://www.youtube.com/oembed?format=json&url=ht
 
 200 means that the video is there. It gives you only `title` and `author_name` (the channel), so **both** have to fit the band. A title that could also be a review, a test or a lesson doesn't fit. When in doubt, leave it out and look for another one. Do the same for any other answer: 400 is a made-up id, 401 and 403 are videos that can't be played here.
 
-If YouTube can't be reached, send no jams and say so in the summary. Never send an unchecked one.
+If YouTube can't be reached, send no jams, and put every card into `noJam` with that reason. Never send an unchecked one.
 
 **In posts.json** a jam is one more entry in `posts`:
 
@@ -116,7 +131,17 @@ If YouTube can't be reached, send no jams and say so in the summary. Never send 
 - `traits` are 3 to 5 short things somebody could like or dislike about this very band, up to 40 characters each. The person ticks them, so say what is heard, not how good it is.
 - Leave out what you don't know, also `from` and `similar`. Don't guess.
 - Leave out `topic` and `photo`, the app sets them. The topic "Jams" is only for jams. The app also spreads the jams between the other posts.
-- The app takes one jam a day for each card and refuses one for an unknown or empty card. If a video comes back as a duplicate, it was in the feed before: find another band for that card and send it once more.
+- The app takes one jam a day for each card and refuses one for an unknown or empty card. If a video comes back as a duplicate, it was in the feed before: find another band for that card and send it once more. Only when you sent it for the first time: after a lost answer see part 6.
+
+**A card without a jam** goes into `noJam`, a list next to `posts` in the same file:
+
+```json
+"noJam": [{"card": "the id of the card, copied from music.cards", "reason": "Found only mixes by strangers, no video by a band"}]
+```
+
+- Every card in `music.cards` is either in a jam or in `noJam`. Only a card that already has its jam from today is in neither.
+- `reason` is one short sentence for the person, up to 200 characters. They read it at the card in Settings. Say what you looked for and what was wrong, so they can change the card.
+- Every card got its jam? Then send an empty list.
 
 ## 5. Write posts.json
 
@@ -138,9 +163,12 @@ If YouTube can't be reached, send no jams and say so in the summary. Never send 
       "why": "half a sentence linking it to the feedback"
     }
   ],
+  "noJam": [],
   "sites": [{"url": "https://…", "status": "works", "note": ""}]
 }
 ```
+
+- `noJam` is explained in part 4. Leave it out when `music.on` isn't true.
 
 - `photo` is usually the page's `og:image`. Check that it answers with an image and isn't a logo.
 - In `sites`, report every site from `settings.sites` and `packSites` you tried: `works`, `no photos` or `blocked`.
@@ -149,9 +177,25 @@ If YouTube can't be reached, send no jams and say so in the summary. Never send 
 ## 6. Send it
 
 ```
-curl -sS "$KOMPOTTO_URL/api/index.php?do=import" -H "X-Kompotto-Key: $KOMPOTTO_KEY" -H "Content-Type: application/json" --data-binary @posts.json
+rm -f answer.txt
+for wait in 0 10 20 40 60; do
+  sleep "$wait"
+  code=$(curl -sS --max-time 80 -o answer.txt -w '%{http_code}' "$KOMPOTTO_URL/api/index.php?do=import" -H "X-Kompotto-Key: $KOMPOTTO_KEY" -H "Content-Type: application/json" --data-binary @posts.json) || code="$code, curl error $?"
+  echo "HTTP $code"
+  case "$code" in
+    200) cat answer.txt; break ;;
+    400|401|403|404|413) head -c 500 answer.txt; break ;;
+  esac
+done
 ```
 
-The answer lists duplicates and left-out posts. Fix those that can be fixed and send only them again. Without an address, give the person posts.json.
+- It can take 9 minutes. Give the command 10 minutes, in one call and not in the background.
+- No 200 at the end: run the same loop again, up to 4 times in all.
+- **400, 401, 403, 404 or 413: stop at once** and read the answer. Only 400 and 413 are about the file: correct it, or send it in two halves when it is too big. The others don't go away by trying again.
+- Sending the same file twice is safe, the app reports what it knows as duplicates. **Were there tries without a 200 before it, and now everything is a duplicate?** Then an earlier try got through and only its answer was lost. All is done, also the jams. Don't look for other ones.
 
-Finish with a short summary: how many were added, from where, which sites were blocked and what you learned about the taste. With `music.on`, also say which cards got a jam and which didn't and why, and whether YouTube could be reached.
+The answer lists duplicates and left-out posts. Fix those that can be fixed and send only them again, with the same loop. `posts` has to be there every time, also when it is empty. If a card ends up without a jam after all, send it in `noJam` then.
+
+Without an address, give the person posts.json.
+
+Finish with a short summary: how many were added, from where, which sites were blocked and what you learned about the taste. With `music.on`, also say which cards got a jam and which are in `noJam` and why, and whether YouTube could be reached.
