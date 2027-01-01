@@ -1,7 +1,7 @@
 import {useEffect, useId, useRef, useState} from 'react'
 import type {FormEvent, KeyboardEvent} from 'react'
 import {message, post} from './api.ts'
-import type {Music, MusicCard} from './types.ts'
+import type {JamStatus, Music, MusicCard} from './types.ts'
 
 // The limits are in server/api/music.php too.
 const MAX_CARDS = 10
@@ -16,6 +16,38 @@ const FAME = [
 ]
 
 const isFilled = (card: MusicCard) => card.tags.length > 0
+
+const day = (at: string) =>
+    new Date(at).toLocaleDateString([], {dateStyle: 'medium'})
+
+/** What a filled card waits for, or what it brought last. */
+function statusText({jam, left}: JamStatus = {}) {
+    const last = jam && `Last jam: ${jam.band}, ${day(jam.at)}.`
+    if (!left) return last ?? 'No jam yet. The next posts can bring one.'
+    const why = left.reason.replace(/[.\s]+$/, '') || 'no reason given'
+    return [`No jam on ${day(left.at)}: ${why}.`, last]
+        .filter(Boolean)
+        .join(' ')
+}
+
+const PROMPT_HINT =
+    'The prompt of your AI probably misses the part about jams. It is part 4 of prompts/find-posts.md.'
+
+/** One line in the feed for all the cards that never had a jam, or nothing. */
+function waitingText({on, cards, status, silent}: Music) {
+    const waiting = cards.filter((c) => isFilled(c) && !status[c.id]?.jam)
+    if (!on || !waiting.length) return ''
+    const one = waiting.length === 1
+    const who = one
+        ? `Your music card “${waiting[0].tags[0]}” has`
+        : `${waiting.length} of your music cards have`
+    const why = silent
+        ? PROMPT_HINT
+        : waiting.some((c) => status[c.id]?.left)
+          ? 'See why in Settings, under Jams.'
+          : `The next posts can bring ${one ? 'it' : 'them'}.`
+    return `${who} no jam yet. ${why}`
+}
 
 /** Sends one change and gives back all the cards as the server has them now. */
 const send = async (action: 'jams' | 'card', body: object) =>
@@ -239,8 +271,8 @@ export function CardForm(props: {
     )
 }
 
-/** The cards that wait for a taste, on top of the feed. They aren't posts. */
-export function EmptyCards(props: {
+/** What the music cards wait for, on top of the feed. None of it is a post. */
+export function WaitingCards(props: {
     music: Music
     onChange: (music: Music) => void
 }) {
@@ -248,6 +280,7 @@ export function EmptyCards(props: {
     const [note, setNote] = useState({text: ''})
     const told = useRef<HTMLParagraphElement>(null)
     const empty = music.on ? music.cards.filter((c) => !isFilled(c)) : []
+    const waiting = waitingText(music)
 
     // The card that was just saved is gone and the page moved up under it.
     // In braces: new browsers give a Promise back, and React would call it.
@@ -262,6 +295,8 @@ export function EmptyCards(props: {
                     {note.text}
                 </p>
             )}
+            {/* The message above says the same about the card just saved. */}
+            {waiting && !note.text && <p className="note meta">{waiting}</p>}
             {empty.length > 0 && (
                 <>
                     <p className="note">
@@ -388,6 +423,12 @@ export function JamsSettings(props: {
                             </button>
                         </div>
                     )}
+                    {music.silent && (
+                        <p className="ask">
+                            The last posts came without jams. {PROMPT_HINT} A
+                            scheduled job has its own copy of it.
+                        </p>
+                    )}
                     <ol className="mycards">
                         {cards.map((card) => (
                             <li key={card.id}>
@@ -419,6 +460,11 @@ export function JamsSettings(props: {
                                             </button>
                                         )}
                                 </div>
+                                {isFilled(card) && (
+                                    <p className="meta">
+                                        {statusText(music.status[card.id])}
+                                    </p>
+                                )}
                                 {open === card.id && (
                                     <CardForm
                                         card={card}

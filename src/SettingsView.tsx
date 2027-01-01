@@ -176,7 +176,13 @@ export function SettingsView({onClose, onLogout}: Props) {
                     onChange={(music) => set({music})}
                 />
             )}
-            <Import />
+            <Import
+                onDone={() =>
+                    get<{settings: Settings}>('settings')
+                        .then((now) => set({music: now.settings.music}))
+                        .catch(() => {})
+                }
+            />
             <Access onLogout={onLogout} />
         </main>
     )
@@ -279,7 +285,8 @@ function NightMode() {
     )
 }
 
-function Import() {
+/** The posts can bring jams, so the cards are read again after them. */
+function Import({onDone}: {onDone: () => Promise<void>}) {
     const [note, setNote] = useState<Note>(null)
 
     async function pick(event: ChangeEvent<HTMLInputElement>) {
@@ -298,6 +305,7 @@ function Import() {
                     (bad ? ` Left out: ${bad}.` : ''),
                 bad: r.added === 0,
             })
+            await onDone()
         } catch (e) {
             setNote({
                 text:

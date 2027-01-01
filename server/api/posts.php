@@ -182,8 +182,8 @@ function saved_page(string $topic): array
     return ['posts' => with_marks($posts), 'next' => null];
 }
 
-/** Adds posts from the AI or an uploaded file and says what happened to each. */
-function import_posts(array $body): array
+/** Adds posts from the AI or a file uploaded by hand and says what happened to each. */
+function import_posts(array $body, bool $byHand): array
 {
     $incoming = $body['posts'] ?? (array_is_list($body) ? $body : null);
     if (!is_array($incoming)) {
@@ -200,12 +200,16 @@ function import_posts(array $body): array
     $music = settings()['music'];
     $cards = array_column($music['cards'], null, 'id');
     $served = array_column(read_json("posts/$day.json"), 'card');
+    $noJam = [];
+    $told = is_array($body['noJam'] ?? null);
     foreach ($incoming as $i => $item) {
         $item = is_array($item) ? $item : [];
         $url = clean_url($item['url'] ?? '');
         $title = clean_text($item['title'] ?? '', 160);
         $song = is_song($item);
         $video = $song ? youtube_id($url) : '';
+        $card = $song ? clean_text($item['card'] ?? '', 40) : '';
+        $told = $told || $song;
         $topic = $song ? SONG_TOPIC : clean_text($item['topic'] ?? '', 40);
         $reason = match (true) {
             $song && !$music['on'] => 'jams are turned off in Settings',
@@ -216,6 +220,9 @@ function import_posts(array $body): array
         };
         if ($reason !== '') {
             $rejected[] = ['number' => $i + 1, 'title' => $title, 'reason' => $reason];
+            if ($song) {
+                $noJam[$card] = $reason;
+            }
             continue;
         }
         if ($song) {
@@ -225,13 +232,16 @@ function import_posts(array $body): array
         $id = post_id($url);
         if (isset($shown[$id])) {
             $duplicates[] = $url;
+            if ($song) {
+                $noJam[$card] = 'its video was in the feed before';
+            }
             continue;
         }
         if ($song) {
-            $card = clean_text($item['card'] ?? '', 40);
             $reason = refuse_jam($cards[$card] ?? null, clean_text($item['author'], 100), in_array($card, $served, true));
             if ($reason !== '') {
                 $rejected[] = ['number' => $i + 1, 'title' => $title, 'reason' => $reason];
+                $noJam[$card] = $reason;
                 continue;
             }
             $served[] = $card;
@@ -269,6 +279,10 @@ function import_posts(array $body): array
         write_json("posts/$day.json", array_merge($added, read_json("posts/$day.json")));
         write_json('shown.json', $shown);
         write_json('topics.json', $topics);
+    }
+    // A file by hand without a word about jams is normal and says nothing.
+    if ($music['on'] && ($told || !$byHand)) {
+        note_jams($music, $added, $noJam + no_jam_reasons($body['noJam'] ?? null), $told);
     }
     write_json('marks.json', marks());
     save_site_reports($body['sites'] ?? []);

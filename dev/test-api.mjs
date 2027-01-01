@@ -5,6 +5,7 @@ import {
     readFileSync,
     readdirSync,
     renameSync,
+    rmSync,
     writeFileSync,
 } from 'node:fs'
 import {join} from 'node:path'
@@ -744,6 +745,194 @@ await ok('a removed card takes its reactions along', async () => {
             Object.entries(readData('marks.json')).filter(([, m]) => !m.kind),
         ),
     )
+})
+// --- what the cards wait for
+const dayOf = (at) => at.slice(0, 10)
+const TODAY = dayOf(new Date().toISOString())
+/** The state of the cards by id, the same in every answer that has it. */
+const statusNow = async () => {
+    const music = await musicNow()
+    assert.deepEqual((await call('feed')).data.music, music)
+    assert.deepEqual((await call('feed&view=saved')).data.music, music)
+    return music
+}
+/** Pretends that everything so far was some days ago. */
+const daysPass = (n) => {
+    moveJamsTo(dayOf(daysAgo(n).toISOString()))
+    const back = (value) =>
+        typeof value === 'string' && /^\d{4}-.+T.+\+00:00$/.test(value)
+            ? new Date(Date.parse(value) - n * 24 * 60 * 60 * 1000)
+                  .toISOString()
+                  .replace(/\..+/, '+00:00')
+            : value
+    writeData(
+        'jams.json',
+        JSON.parse(JSON.stringify(readData('jams.json')), (_, v) => back(v)),
+    )
+}
+/** New cards with these tags, all others are gone. */
+const fillCards = async (...tags) => {
+    for (const c of (await musicNow()).cards)
+        await call('card', {id: c.id, remove: true})
+    await call('jams', {on: true, count: tags.length})
+    const ids = (await musicNow()).cards.map((c) => c.id)
+    for (const [i, id] of ids.entries())
+        await call('card', {id, tags: [tags[i]]})
+    return ids
+}
+/** The same, and the AI has read them. */
+const freshCards = async (...tags) => {
+    const ids = await fillCards(...tags)
+    await feedbackNow()
+    return ids
+}
+const article = (name) => ({
+    url: `https://example.com/status/${encodeURIComponent(name)}`,
+    title: name,
+    topic: 'Garden',
+})
+const upload = async (body, headers) =>
+    (await call('import', body, headers)).data
+
+await ok('a filled card waits, then it has a jam', async () => {
+    const [a, b] = await freshCards('swing', 'ska')
+    let {status, silent} = await statusNow()
+    assert.deepEqual([status, silent], [{}, false])
+    await send(jam('status-0001', a), article('with a jam'))
+    ;({status, silent} = await statusNow())
+    assert.equal(status[a].jam.band, 'The Example Tones')
+    assert.equal(dayOf(status[a].jam.at), TODAY)
+    assert.equal(status[a].left, undefined)
+    assert.equal(status[b].left.reason, '', 'left out without a reason')
+    assert.equal(silent, false, 'the AI knows about jams')
+
+    // The rest of the batch, and the same file once more.
+    await send(article('a fixed one'))
+    await send(jam('status-0001', a), article('with a jam'))
+    assert.equal((await statusNow()).status[a].left, undefined)
+
+    daysPass(2)
+    await send(jam('status-0002', b))
+    ;({status, silent} = await statusNow())
+    assert.equal(dayOf(status[a].left.at), TODAY, 'newer posts, no jam')
+    assert.equal(status[a].jam.band, 'The Example Tones', 'the last one stays')
+    assert.equal(status[b].left, undefined)
+    assert.equal(silent, false)
+
+    // The cards go to the AI without it.
+    const f = await feedbackNow()
+    assert.ok(!('status' in f.music) && !('silent' in f.music))
+    assert.ok(f.music.cards.every((c) => !('left' in c) && !('filled' in c)))
+    await call('settings', {wishes: 'Ford Capri'})
+    assert.deepEqual(Object.keys(readData('settings.json').music), [
+        'on',
+        'cards',
+    ])
+})
+await ok('the AI says why a card got no jam', async () => {
+    const [a, b, c] = await freshCards('swing', 'ska', 'dub')
+    await upload(
+        {
+            posts: [article('reasons')],
+            noJam: [
+                {card: a, reason: `<b>Nothing</b>\n good ${'x'.repeat(300)}`},
+                {card: b, reason: ['no text']},
+                {card: 'c0000000', reason: 'unknown card'},
+                'nonsense',
+                null,
+            ],
+        },
+        ai,
+    )
+    const {status, silent} = await statusNow()
+    assert.match(status[a].left.reason, /^Nothing good x+$/)
+    assert.equal(status[a].left.reason.length, 200)
+    assert.deepEqual([status[b].left.reason, status[c].left.reason], ['', ''])
+    assert.deepEqual(Object.keys(status).sort(), [a, b, c].sort())
+    assert.equal(silent, false)
+    await send(article('reasons, second part'))
+    assert.deepEqual((await statusNow()).status, status, 'the reason stays')
+
+    // Somebody who changes the card answers the reason.
+    await call('card', {id: a, tags: ['swing', '40s']})
+    assert.equal((await statusNow()).status[a], undefined)
+    for (const noJam of ['x', {a: 1}, [[]], 5])
+        assert.equal((await call('import', {posts: [], noJam}, ai)).status, 200)
+})
+await ok('a refused jam leaves its card out, with the reason', async () => {
+    const [a, b, c, d] = await freshCards('swing', 'ska', 'dub', 'folk')
+    await call('card', {id: a, tags: ['swing'], badBands: 'Sour Plums'})
+    await send(
+        jam('status-0003', a, {author: 'Sour Plums'}),
+        jam('status-0001', b),
+        jam('x', c, {url: 'https://example.com/song'}),
+        jam('x', d, {url: 'https://example.com/song'}),
+        jam('status-0004', d),
+    )
+    const {status, silent} = await statusNow()
+    assert.match(status[a].left.reason, /dislikes this band/)
+    assert.match(status[b].left.reason, /in the feed before/)
+    assert.match(status[c].left.reason, /YouTube video/)
+    assert.deepEqual([status[d].left, !!status[d].jam], [undefined, true])
+    assert.equal(silent, false)
+})
+await ok(
+    'a prompt without jams is noticed, a file by hand is not',
+    async () => {
+        const [a, b] = await freshCards('swing', 'ska')
+        daysPass(1)
+        const before = await statusNow()
+        await upload({posts: [article('by hand')]})
+        assert.deepEqual(await statusNow(), before, 'articles by hand')
+        await send(article('by hand'))
+        assert.deepEqual(await statusNow(), before, 'nothing new came')
+
+        await send(article('from an old prompt'))
+        const {status, silent} = await statusNow()
+        assert.deepEqual(
+            [status[a].left.reason, status[b].left.reason],
+            ['', ''],
+        )
+        assert.equal(silent, true)
+
+        // By hand it works the same as soon as the file is about jams.
+        await upload({posts: [], noJam: [{card: a, reason: 'found nothing'}]})
+        const after = await statusNow()
+        assert.equal(after.status[a].left.reason, 'found nothing')
+        assert.equal(after.silent, false)
+
+        await call('jams', {on: false})
+        daysPass(1)
+        await send(article('while jams are off'))
+        await call('jams', {on: true})
+        assert.ok(
+            Object.values((await statusNow()).status).every((s) => !s.left),
+        )
+    },
+)
+await ok('a card filled in while the AI works is not its fault', async () => {
+    await feedbackNow()
+    await nextSecond()
+    const [a] = await fillCards('swing')
+    await send(article('the AI did not know the card'))
+    const {status, silent} = await statusNow()
+    assert.match(status[a].left.reason, /after your AI had read/)
+    assert.equal(silent, false)
+})
+await ok('cards from before this was remembered work too', async () => {
+    const [a, b] = await freshCards('swing', 'ska')
+    await send(jam('status-0005', a))
+    rmSync(join(dataFolder(), 'jams.json'))
+    const {status, silent} = await statusNow()
+    assert.equal(status[a].jam.band, 'The Example Tones')
+    assert.deepEqual(
+        [status[a].left, status[b], silent],
+        [undefined, undefined, false],
+    )
+    assert.ok(!existsSync(join(dataFolder(), 'jams.json')), 'reading only')
+    await send(article('an old file'))
+    assert.equal((await statusNow()).status[b].left.reason, '')
+    assert.equal((await statusNow()).status[a].left, undefined)
 })
 await ok('photos from inside the network are refused', async () => {
     await call(

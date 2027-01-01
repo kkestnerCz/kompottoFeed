@@ -65,9 +65,20 @@ export interface MusicCard {
     avoid: string
 }
 
+/** What came for a filled card. Nothing yet: it waits for the next posts. */
+export interface JamStatus {
+    jam?: {band: string; at: string}
+    /** Newer posts had no jam for it. The reason can be empty. */
+    left?: {at: string; reason: string}
+}
+
 export interface Music {
     on: boolean
     cards: MusicCard[]
+    /** By the id of the card. */
+    status: Record<string, JamStatus>
+    /** The last posts had no jam and the AI didn't say a word about it. */
+    silent: boolean
 }
 
 export interface Settings {

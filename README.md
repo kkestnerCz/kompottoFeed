@@ -22,7 +22,7 @@ Your AI finds real articles by real people. You scroll, like, dislike and say wh
 - Once you reach the end, those posts don't come back. The feed shows only what is new, older posts are one tap away.
 - Pick one of 13 themes in Settings, from the classic warm paper to neon signs. It is saved for you, so every device shows the same one.
 - Night mode follows your phone or computer, or you switch it on or off in Settings. Every theme has one.
-- **Jams:** discover new bands. Fill in up to 10 music cards, such as "old country, 70s" on one and "techno" on another. Every card is its own taste and brings one band a day with a video from YouTube. Your like or dislike teaches only that card. Your browser loads nothing from YouTube until you tap Play.
+- **Jams:** discover new bands. Fill in up to 10 music cards, such as "old country, 70s" on one and "techno" on another. Every card is its own taste and brings one band a day with a video from YouTube. Your like or dislike teaches only that card. When a card has no jam yet, the app says why. Your browser loads nothing from YouTube until you tap Play.
 
   ![An empty music card, a card filled in with tags and bands, and two jams from different cards, one liked and one disliked with reasons such as "dusty drum machine" and "too slow"](docs/images/jams.jpg)
 
