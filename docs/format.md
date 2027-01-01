@@ -84,6 +84,31 @@ With `"kind": "music"` a post is a jam: a band, and one video as a taste of it.
 
 The app leaves out a jam, and says why, when Jams are off in Settings, when the card doesn't exist or is empty, when the card already has its jam for today (UTC), and when the band is in its `badBands`.
 
+### Cards without a jam
+
+`noJam` is an optional list next to `posts`. It says which card got no jam and why:
+
+```json
+"noJam": [{"card": "c1a2b3c4d", "reason": "Found only mixes by strangers"}]
+```
+
+- `card` is the id of a music card from feedback.json, `reason` is one short sentence, up to 200 characters. A card the app doesn't know is ignored.
+- `posts` is still needed, but it can be empty.
+
+The app shows the person what every filled card waits for:
+
+| At the card in Settings | When |
+| --- | --- |
+| No jam yet | no new posts came since the card was filled in |
+| Last jam, with the band and the day | the last posts had a jam for it |
+| No jam on that day, with the reason | the last posts had none for it. The reason is from `noJam`, or the app says why it left the jam out |
+
+- When the posts came with the key, no card got a jam and the file says nothing about jams (no jam and no `noJam`), the app says that the prompt probably misses the part about jams.
+- Posts added by hand in Settings without jams and without `noJam` change nothing here.
+- A batch can come in several parts. A later part without jams takes nothing back on the same day (UTC).
+
+It is kept in `jams.json` in the data folder and isn't in feedback.json.
+
 ### Websites and the answer
 
 `sites` can report on websites: `{"url": "…", "status": "works" | "no photos" | "blocked", "note": "…"}`

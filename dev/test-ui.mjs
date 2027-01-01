@@ -435,6 +435,9 @@ await mine.nth(1).getByText('polka').waitFor()
 await page.reload()
 await slots.first().waitFor()
 assert.equal(await slots.count(), 1, 'the filled cards leave the top')
+await page
+    .getByText('2 of your music cards have no jam yet. The next posts can')
+    .waitFor()
 step('two cards are saved one after the other, then Settings opens')
 
 await page.getByRole('button', {name: 'Settings'}).click()
@@ -476,6 +479,66 @@ assert.deepEqual(await mine.locator('.row p').allInnerTexts(), [
 ])
 step('Settings lists the cards and asks before a filled one goes')
 
+const lines = (texts) =>
+    page.waitForFunction(
+        (expected) =>
+            JSON.stringify(
+                [...document.querySelectorAll('.mycards li > .meta')].map((p) =>
+                    p.innerText.replace(/ on .+?:/, ' on DAY:'),
+                ),
+            ) === JSON.stringify(expected),
+        texts,
+    )
+const upload = async (body) => {
+    await page.getByLabel('Add a posts file').setInputFiles({
+        name: 'posts.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify(body)),
+    })
+}
+const nothingYet = 'No jam yet. The next posts can bring one.'
+const hint = page.getByText('The prompt of your AI probably misses')
+await lines([nothingYet, nothingYet])
+await upload({posts: samplePosts(1, 'by-hand')})
+await page.getByText('1 added, 0 already known.').waitFor()
+await lines([nothingYet, nothingYet])
+await send(samplePosts(1, 'without-jams'))
+await page.reload()
+await card(0).waitFor()
+await hint.waitFor()
+await page.screenshot({path: 'local/shots/phone-no-jams.png'})
+const marked = await page.evaluate(() => ({
+    line: document.querySelector('.tastes .note')?.innerText,
+    posts: document.querySelectorAll('.tastes article').length,
+}))
+assert.match(marked.line, /^2 of your music cards have no jam yet\./)
+assert.equal(marked.posts, 0)
+await page.getByRole('button', {name: 'Not rated'}).click()
+await card(0).waitFor()
+assert.equal(await hint.count(), 0, 'only in the normal feed')
+await page.getByRole('button', {name: 'Settings'}).click()
+await hint.waitFor()
+await lines(Array(2).fill('No jam on DAY: no reason given.'))
+await upload({
+    posts: [],
+    noJam: [
+        {
+            card: JSON.parse(readFileSync(join(data, 'settings.json'), 'utf8'))
+                .music.cards[1].id,
+            reason: 'Only mixes by strangers.',
+        },
+    ],
+})
+await lines([
+    'No jam on DAY: no reason given.',
+    'No jam on DAY: Only mixes by strangers.',
+])
+assert.equal(await hint.count(), 0)
+await page.screenshot({path: 'local/shots/phone-left-out.png'})
+await page.getByRole('button', {name: 'Back to the feed'}).click()
+await page.getByText('no jam yet. See why in Settings, under Jams.').waitFor()
+step('the feed and Settings say what the filled cards wait for')
+
 const [country, techno] = JSON.parse(
     readFileSync(join(data, 'settings.json'), 'utf8'),
 ).music.cards.map((c) => c.id)
@@ -501,6 +564,7 @@ await page.reload()
 const one = page.locator('article').filter({hasText: 'Warm Tape'})
 const two = page.locator('article').filter({hasText: 'Cold Jar'})
 await one.waitFor()
+assert.equal(await page.getByText('no jam yet').count(), 0, 'all had one')
 await two.scrollIntoViewIfNeeded()
 await page.waitForLoadState('networkidle')
 assert.deepEqual(asked, [], 'nothing from YouTube before Play')

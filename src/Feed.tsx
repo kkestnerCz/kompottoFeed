@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import {ApiError, get, message, post} from './api.ts'
 import {Card} from './Card.tsx'
-import {EmptyCards} from './Jams.tsx'
+import {WaitingCards} from './Jams.tsx'
 import {topicTints} from './theme.ts'
 import type {LastEnd, Music, Page, Place, Post, View} from './types.ts'
 
@@ -158,7 +158,7 @@ export function Feed({onSettings, onLogout}: Props) {
         const store = () => {
             clearTimeout(timer)
             timer = 0
-            // The empty music cards on top aren't posts, so they don't count.
+            // What the music cards wait for isn't a post, so it doesn't count.
             const above =
                 document.querySelector<HTMLElement>('.tastes')?.offsetHeight
             if (window.scrollY - (above ?? 0) < 300) return
@@ -294,7 +294,7 @@ export function Feed({onSettings, onLogout}: Props) {
                     </div>
                 )}
                 {music && view === 'feed' && !topic && (
-                    <EmptyCards music={music} onChange={setMusic} />
+                    <WaitingCards music={music} onChange={setMusic} />
                 )}
                 {reached && (posts.length > 0 || state === 'ready') && (
                     <p className="note">

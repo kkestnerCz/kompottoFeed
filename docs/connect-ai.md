@@ -28,7 +28,11 @@ claude "Read prompts/find-posts.md and do it"
 
 **If the job can't reach your hosting,** its bot protection may be blocking it. Allow it there, or use one of the other two ways.
 
-**Jams:** with music cards filled in, the job also has to reach `www.youtube.com`. A job you made earlier has its own copy of the prompt. Give it the new text after an update, or no jams will come.
+**After an update:** the prompt of a scheduled job is a copy. It doesn't change when the app does. When an update changes `prompts/find-posts.md`, replace the whole prompt of the job with the new text. An old copy keeps bringing articles, but no jams, for example. The app then says in the feed and in Settings that the prompt probably misses that part.
+
+**Jams:** with music cards filled in, the job also has to reach `www.youtube.com`.
+
+**If the connection breaks sometimes,** the prompt tries again by itself, for several minutes.
 
 **GitHub pages:** cloud jobs may not be able to open repos they weren't given. GitHub projects can still come through sites that write about them.
 

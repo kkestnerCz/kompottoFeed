@@ -34,6 +34,11 @@ function body(): array
     return $body;
 }
 
+function settings_for_app(array $settings): array
+{
+    return ['music' => with_status($settings['music'])] + $settings;
+}
+
 function need_post(string $id): array
 {
     return find_post($id) ?? throw new ApiError(404, 'This post is gone.');
@@ -145,13 +150,14 @@ try {
     // The two actions the AI may use.
     if (in_array($do, ['feedback', 'import'], true) && has_ai_key()) {
         if ($do === 'feedback') {
+            with_lock(note_feedback_read(...));
             answer(feedback());
         }
         if (!$isPost) {
             throw new ApiError(405, 'Use POST.');
         }
         $body = body();
-        answer(with_lock(fn() => import_posts($body)));
+        answer(with_lock(fn() => import_posts($body, false)));
     }
 
     // Other websites can't send this header, so they can't act for the user.
@@ -182,8 +188,8 @@ try {
             'feed' => ($view === 'saved'
                 ? saved_page($topic)
                 : feed_page($view, $topic, $param('before'), $param('through'), $param('older')))
-                + ['topics' => array_keys(read_json('topics.json')), 'music' => settings()['music']],
-            'settings' => ['settings' => settings(), 'siteReports' => (object) read_json('sites.json')],
+                + ['topics' => array_keys(read_json('topics.json')), 'music' => with_status(settings()['music'])],
+            'settings' => ['settings' => settings_for_app(settings()), 'siteReports' => (object) read_json('sites.json')],
             'feedback' => feedback(),
             'photo' => send_photo($param('id')),
             default => throw new ApiError(404, 'Unknown action.'),
@@ -200,12 +206,12 @@ try {
             case 'event':
                 return add_event($body);
             case 'import':
-                return import_posts($body);
+                return import_posts($body, true);
             case 'settings':
                 $settings = clean_settings($body);
                 write_json('settings.json', $settings);
                 log_event('settings');
-                return ['settings' => $settings];
+                return ['settings' => settings_for_app($settings)];
             case 'jams':
                 return set_jams($body);
             case 'card':

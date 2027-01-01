@@ -94,14 +94,15 @@ function old_taste(array $old): array
 function save_music(array $music): array
 {
     write_json('settings.json', ['music' => $music] + settings());
-    return ['music' => $music];
+    return ['music' => with_status($music)];
 }
 
 /** Turns jams on or off and changes the number of cards. */
 function set_jams(array $body): array
 {
     $music = settings()['music'];
-    $music['on'] = (bool) ($body['on'] ?? $music['on']);
+    $wasOn = $music['on'];
+    $music['on'] = (bool) ($body['on'] ?? $wasOn);
     $count = max(1, min(MAX_CARDS, (int) ($body['count'] ?? count($music['cards']))));
     $filled = count(array_filter($music['cards'], 'is_filled'));
     if ($count < $filled) {
@@ -114,6 +115,12 @@ function set_jams(array $body): array
     }
     while (count($music['cards']) < $count) {
         $music['cards'][] = empty_card();
+    }
+    if ($music['on'] && !$wasOn) {
+        // What came before the break says nothing about the cards now.
+        $status = jam_status();
+        $status['cards'] = array_map(fn($card) => array_diff_key($card, ['left' => 0]), $status['cards']);
+        write_json('jams.json', $status);
     }
     log_event('jams', ['on' => $music['on'], 'cards' => $count]);
     return save_music($music);
@@ -129,6 +136,9 @@ function set_card(array $body): array
     }
     if (!empty($body['remove'])) {
         log_event('card', ['removed' => true] + $music['cards'][$at]);
+        $status = jam_status();
+        unset($status['cards'][$body['id']]);
+        write_json('jams.json', $status);
         array_splice($music['cards'], $at, 1);
         // At least one card stays. The new one has its own id, so it starts from zero.
         $music['cards'] = $music['cards'] ?: [empty_card()];
@@ -145,6 +155,14 @@ function set_card(array $body): array
     if (!is_filled($card)) {
         throw new ApiError(400, 'Add at least one tag, such as a genre.');
     }
+    $status = jam_status();
+    if (!is_filled($music['cards'][$at])) {
+        $status['cards'][$card['id']]['filled'] = gmdate('c');
+    } elseif (($status['cards'][$card['id']]['left']['reason'] ?? '') !== '') {
+        // The reason was about what the card said before.
+        unset($status['cards'][$card['id']]['left']);
+    }
+    write_json('jams.json', $status);
     $music['cards'][$at] = $card;
     log_event('card', $card);
     return save_music($music);
@@ -160,7 +178,7 @@ function refuse_jam(?array $card, string $band, bool $served): string
         !is_filled($card) => 'this music card is empty',
         $served => 'this music card already has its jam for today',
         in_array(mb_strtolower($band), array_map('trim', preg_split('/[,;\n]+/', mb_strtolower($card['badBands']))), true)
-            => 'the person dislikes this band',
+            => 'the card dislikes this band',
         default => '',
     };
 }
@@ -176,6 +194,98 @@ function spread_jams(array $posts): array
         array_splice($mixed, (int) round(($i + 1) * $step), 0, [$jam]);
     }
     return $mixed;
+}
+
+// --- what the cards wait for -----------------------------------------------
+
+/**
+ * "read" is when the AI last read the feedback, "told" when it last said
+ * anything about jams. Each card has the time it was "filled" in, its last
+ * "jam" and, when newer posts had none for it, since when and why it was "left"
+ * out. This isn't in settings.json, which goes to the AI.
+ */
+function jam_status(): array
+{
+    return is_file(data_path('jams.json')) ? read_json('jams.json') : ['cards' => last_jams()];
+}
+
+/** Data from before jams.json: only the posts know which card had a jam. */
+function last_jams(): array
+{
+    $cards = [];
+    foreach (post_days() as $day) {
+        foreach (array_filter(read_json("posts/$day.json"), 'is_song') as $post) {
+            if (isset($post['card'])) {
+                $cards[$post['card']] ??= ['jam' => ['band' => $post['author'], 'at' => $post['added']]];
+            }
+        }
+    }
+    return $cards;
+}
+
+/** The cards for the app, with what every filled one waits for. */
+function with_status(array $music): array
+{
+    $status = jam_status();
+    $filled = array_column(array_filter($music['cards'], 'is_filled'), 'id');
+    $cards = array_map(
+        fn($card) => array_intersect_key($card, ['jam' => 0, 'left' => 0]),
+        array_intersect_key($status['cards'], array_flip($filled)),
+    );
+    // Left out without a reason, and not a word about jams since then.
+    $told = substr($status['told'] ?? '', 0, 10);
+    $silent = array_filter($cards, fn($card) => isset($card['left'])
+        && $card['left']['reason'] === '' && substr($card['left']['at'], 0, 10) > $told);
+    return $music + ['status' => (object) array_filter($cards), 'silent' => $silent !== []];
+}
+
+/** A card filled in later than this can't have a jam in the next import. */
+function note_feedback_read(): void
+{
+    write_json('jams.json', ['read' => gmdate('c')] + jam_status());
+}
+
+/** The AI can say which card got no jam, and why. @return string[] by card id */
+function no_jam_reasons(mixed $list): array
+{
+    $reasons = [];
+    foreach (array_slice(is_array($list) ? $list : [], 0, 50) as $item) {
+        $reasons[clean_text($item['card'] ?? '', 40)] = clean_text($item['reason'] ?? '', 200);
+    }
+    return $reasons;
+}
+
+/**
+ * Remembers what an import did for every card. $reasons says why a card got no
+ * jam, $told that the import was about jams at all. One batch may come in
+ * several parts, so a later part without jams takes nothing back on that day.
+ */
+function note_jams(array $music, array $added, array $reasons, bool $told): void
+{
+    $status = jam_status();
+    $now = gmdate('c');
+    $today = substr($now, 0, 10);
+    $bands = array_column(array_filter($added, 'is_song'), 'author', 'card');
+    if ($told) {
+        $status['told'] = $now;
+    }
+    foreach (array_column(array_filter($music['cards'], 'is_filled'), 'id') as $id) {
+        $card = $status['cards'][$id] ?? [];
+        $jamToday = str_starts_with($card['jam']['at'] ?? '', $today);
+        $leftToday = str_starts_with($card['left']['at'] ?? '', $today);
+        $reason = $reasons[$id] ?? '';
+        if ($reason === '' && ($card['filled'] ?? '') > ($status['read'] ?? $now)) {
+            $reason = 'it was filled in after your AI had read the cards';
+        }
+        if (isset($bands[$id])) {
+            unset($card['left']);
+            $card['jam'] = ['band' => $bands[$id], 'at' => $now];
+        } elseif (!$jamToday && ($added || isset($reasons[$id])) && ($reason !== '' || !$leftToday)) {
+            $card['left'] = ['at' => $now, 'reason' => $reason];
+        }
+        $status['cards'][$id] = $card;
+    }
+    write_json('jams.json', $status);
 }
 
 // --- memory ----------------------------------------------------------------
